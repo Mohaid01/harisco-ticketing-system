@@ -143,6 +143,14 @@ app.use((req, res, next) => {
   next();
 });
 
+// Catch-all for any other device paths
+app.post('*', (req, res, next) => {
+  if (!req.path.startsWith('/api')) {
+    console.log(`[DEVICE REQ] POST ${req.path}`, req.headers['request_code'] || '');
+  }
+  next();
+});
+
 app.use(express.static(path.join(__dirname, '../dist')));
 
 // Fallback all non-API routes to index.html (SPA routing)
