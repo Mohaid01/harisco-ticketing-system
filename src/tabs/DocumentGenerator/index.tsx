@@ -108,7 +108,7 @@ export const DocumentGenerator: React.FC<DocumentGeneratorProps> = ({ currentUse
     if (!doc) return;
 
     try {
-      const todayIso = doc.docDate || new Date().toISOString().split('T')[0];
+      const todayIso = doc.doc_date || new Date().toISOString().split('T')[0];
       const content = getContentPayload();
 
       // Fetch revision versions for the revision table in Word
@@ -126,7 +126,7 @@ export const DocumentGenerator: React.FC<DocumentGeneratorProps> = ({ currentUse
       }
 
       // Prefer the stored (uploaded + merged) file so page-2+ content is preserved.
-      const servedStored = await tryDownloadStoredVersion(doc.id, versions, doc.documentId, token);
+      const servedStored = await tryDownloadStoredVersion(doc.id, versions, doc.document_id, token);
       if (servedStored) {
         refreshDocuments();
         setNewDocumentOpen(false);
@@ -134,11 +134,11 @@ export const DocumentGenerator: React.FC<DocumentGeneratorProps> = ({ currentUse
       }
 
       const bytes = await generateDocumentWord({
-        documentId: doc.documentId,
+        documentId: doc.document_id,
         revision: doc.revision,
-        entityCode: doc.entityCode,
-        departmentCode: doc.departmentCode,
-        docTypeCode: doc.docTypeCode,
+        entityCode: doc.entity_code,
+        departmentCode: doc.department_code,
+        docTypeCode: doc.doc_type_code,
         docDate: todayIso,
         title: doc.title,
         content,
@@ -148,7 +148,7 @@ export const DocumentGenerator: React.FC<DocumentGeneratorProps> = ({ currentUse
         versions,
       });
 
-      downloadWordBlob(bytes, `${doc.documentId} - ${doc.revision}`);
+      downloadWordBlob(bytes, `${doc.document_id} - ${doc.revision}`);
       refreshDocuments();
       setNewDocumentOpen(false);
     } catch (err: unknown) {

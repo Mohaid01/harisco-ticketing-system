@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import type { AppUser } from '../../../types';
-import type { ControlledDocumentData, DocumentSignOff } from '../types';
+import type { ControlledDocumentData, DocumentSignOff, GeneratedDocumentRecord } from '../types';
 
 import { DOC_PREFIX } from '../constants';
 
@@ -47,7 +47,7 @@ export const useDocumentGenerator = ({ currentUser, token }: UseDocumentGenerato
     documentId: string;
     fileName: string;
   } | null>(null);
-  const [savedDocument, setSavedDocument] = useState<any>(null);
+  const [savedDocument, setSavedDocument] = useState<GeneratedDocumentRecord | null>(null);
 
   useEffect(() => {
     let isCancelled = false;
@@ -168,7 +168,7 @@ export const useDocumentGenerator = ({ currentUser, token }: UseDocumentGenerato
       if (!doc) return null;
       setSavedDocument(doc);
     }
-    setSuccessInfo({ documentId: doc.documentId, fileName: doc.fileName });
+    setSuccessInfo({ documentId: doc.document_id, fileName: doc.file_name });
     return doc;
   };
 

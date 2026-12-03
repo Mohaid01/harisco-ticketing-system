@@ -496,7 +496,9 @@ router.post(
         if (file) {
           try {
             fs.unlinkSync(file.path);
-          } catch {}
+          } catch {
+            // intentional: file cleanup is best-effort
+          }
         }
         return res.status(409).json({ error: `Revision ${nextRevision} already exists.` });
       }
@@ -506,7 +508,9 @@ router.post(
         if (file) {
           try {
             fs.unlinkSync(file.path);
-          } catch {}
+          } catch {
+            // intentional: file cleanup is best-effort
+          }
         }
         return res.status(400).json({ error: 'Initial revision must be Rev 01.' });
       }
