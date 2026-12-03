@@ -494,7 +494,9 @@ router.post(
       );
       if (existingVersion) {
         if (file) {
-          try { fs.unlinkSync(file.path); } catch {}
+          try {
+            fs.unlinkSync(file.path);
+          } catch {}
         }
         return res.status(409).json({ error: `Revision ${nextRevision} already exists.` });
       }
@@ -502,7 +504,9 @@ router.post(
       // Initial revision Rev 00 must go to Rev 01
       if (existing.revision === 'Rev 00' && nextRevision !== 'Rev 01') {
         if (file) {
-          try { fs.unlinkSync(file.path); } catch {}
+          try {
+            fs.unlinkSync(file.path);
+          } catch {}
         }
         return res.status(400).json({ error: 'Initial revision must be Rev 01.' });
       }

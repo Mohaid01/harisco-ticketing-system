@@ -454,7 +454,12 @@ export const UploadRevisionModal: React.FC<UploadRevisionModalProps> = ({
           <button type="button" className="docgen-btn docgen-btn-secondary" onClick={onClose} disabled={uploading}>
             Cancel
           </button>
-          <button type="submit" className="docgen-btn docgen-btn-primary" onClick={handleSubmit} disabled={uploading || isDuplicateRevision}>
+          <button
+            type="submit"
+            className="docgen-btn docgen-btn-primary"
+            onClick={handleSubmit}
+            disabled={uploading || isDuplicateRevision}
+          >
             {uploading ? 'Uploading...' : 'Upload Revision'}
           </button>
         </div>
