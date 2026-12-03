@@ -487,6 +487,34 @@ router.post(
         nextRevision = `Rev ${String(num).padStart(2, '0')}`;
       }
 
+      // Block duplicate revisions (applies to ALL revisions)
+      const existingVersion = await db.get<{ id: string }>(
+        `SELECT id FROM document_versions WHERE document_id = ? AND revision = ?`,
+        [existing.id, nextRevision]
+      );
+      if (existingVersion) {
+        if (file) {
+          try {
+            fs.unlinkSync(file.path);
+          } catch {
+            // intentional: file cleanup is best-effort
+          }
+        }
+        return res.status(409).json({ error: `Revision ${nextRevision} already exists.` });
+      }
+
+      // Initial revision Rev 00 must go to Rev 01
+      if (existing.revision === 'Rev 00' && nextRevision !== 'Rev 01') {
+        if (file) {
+          try {
+            fs.unlinkSync(file.path);
+          } catch {
+            // intentional: file cleanup is best-effort
+          }
+        }
+        return res.status(400).json({ error: 'Initial revision must be Rev 01.' });
+      }
+
       const nowIso = new Date().toISOString();
 
       let mergedSize = 0;

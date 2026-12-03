@@ -49,6 +49,8 @@ const formatDateDDMMYYYY = (isoDate: string): string => {
   return `${day}-${month}-${year}`;
 };
 
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export const generateDocumentWord = async (params: GenerateWordParams): Promise<Uint8Array> => {
   const { revision, appendixNumber, formNumber, content, signOff, versions } = params;
 
@@ -146,7 +148,8 @@ export const generateDocumentWord = async (params: GenerateWordParams): Promise<
       let newText = text;
       for (const [placeholder, value] of Object.entries(values)) {
         if (newText.includes(placeholder)) {
-          newText = newText.replace(new RegExp(placeholder, 'g'), value);
+          // eslint-disable-next-line security/detect-non-literal-regexp
+          newText = newText.replace(new RegExp(escapeRegExp(placeholder), 'g'), value);
           replacedCount++;
         }
       }
@@ -194,7 +197,8 @@ export const generateDocumentWord = async (params: GenerateWordParams): Promise<
 
     const matches: Array<{ start: number; end: number; replacement: string; placeholder: string }> = [];
     for (const [placeholder, replacement] of Object.entries(values)) {
-      const regex = new RegExp(placeholder, 'g');
+      // eslint-disable-next-line security/detect-non-literal-regexp
+      const regex = new RegExp(escapeRegExp(placeholder), 'g');
       let match: RegExpExecArray | null;
       while ((match = regex.exec(combinedText)) !== null) {
         matches.push({ start: match.index, end: match.index + placeholder.length, replacement, placeholder });
@@ -434,7 +438,7 @@ export const generateDocumentWord = async (params: GenerateWordParams): Promise<
 };
 
 export const downloadWordBlob = (buffer: Uint8Array, fileName: string) => {
-  const blob = new Blob([buffer as any], {
+  const blob = new Blob([buffer.buffer as ArrayBuffer], {
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   });
   const url = URL.createObjectURL(blob);

@@ -1,8 +1,20 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 
 import type { AppUser } from '../../../types';
 
 import { REVISION_OPTIONS } from '../constants';
+
+interface DocumentVersion {
+  id: string;
+  document_id: string;
+  revision: string;
+  file_name: string;
+  file_path: string;
+  file_size: number;
+  uploaded_by: string;
+  uploaded_at: string;
+  note: string | null;
+}
 
 interface UploadRevisionModalProps {
   document: {
@@ -126,6 +138,34 @@ export const UploadRevisionModal: React.FC<UploadRevisionModalProps> = ({
   const [approvedByDate, setApprovedByDate] = useState(todayIso);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [versions, setVersions] = useState<DocumentVersion[]>([]);
+
+  // Lock revision to Rev 01 when current is Rev 00
+  const isInitialRevision = currentRev === 'Rev 00';
+  const lockedRevision = isInitialRevision ? 'Rev 01' : revision;
+  const availableRevisionOptions = isInitialRevision ? ['Rev 01'] : REVISION_OPTIONS;
+  const isDuplicateRevision = versions.some((v) => v.revision === lockedRevision);
+
+  const fetchVersions = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/document-generator/documents/${document.id}/versions`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setVersions(data.versions || []);
+      }
+    } catch {
+      // non-fatal: duplicate check won't work, but upload can proceed
+    }
+  }, [document.id, token]);
+
+  useEffect(() => {
+    if (isOpen) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      fetchVersions();
+    }
+  }, [isOpen, fetchVersions]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0] ?? null;
@@ -136,6 +176,11 @@ export const UploadRevisionModal: React.FC<UploadRevisionModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (isDuplicateRevision) {
+      setError(`Revision ${lockedRevision} already exists for this document.`);
+      return;
+    }
 
     if (file) {
       const ext = file.name.split('.').pop()?.toLowerCase();
@@ -168,7 +213,7 @@ export const UploadRevisionModal: React.FC<UploadRevisionModalProps> = ({
     try {
       const formData = new FormData();
       if (file) formData.append('file', file);
-      if (revision) formData.append('revision', revision);
+      if (lockedRevision) formData.append('revision', lockedRevision);
       if (note) formData.append('note', note);
       formData.append('prepared_by_name', preparedByName.trim());
       formData.append('checked_by_name', checkedByName.trim());
@@ -287,13 +332,23 @@ export const UploadRevisionModal: React.FC<UploadRevisionModalProps> = ({
           <label className="docgen-label" style={labelStyle}>
             New Revision
           </label>
-          <select className="form-input" value={revision} onChange={(e) => setRevision(e.target.value)}>
-            {REVISION_OPTIONS.map((r) => (
+          <select
+            className="form-input"
+            value={lockedRevision}
+            onChange={isInitialRevision ? undefined : (e) => setRevision(e.target.value)}
+            disabled={isInitialRevision}
+          >
+            {availableRevisionOptions.map((r) => (
               <option key={r} value={r}>
                 {r}
               </option>
             ))}
           </select>
+          {isInitialRevision && (
+            <div style={{ marginTop: '0.5rem', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+              Initial revision must be Rev 01.
+            </div>
+          )}
         </div>
 
         <div style={{ marginBottom: '0.85rem' }}>
@@ -399,7 +454,12 @@ export const UploadRevisionModal: React.FC<UploadRevisionModalProps> = ({
           <button type="button" className="docgen-btn docgen-btn-secondary" onClick={onClose} disabled={uploading}>
             Cancel
           </button>
-          <button type="submit" className="docgen-btn docgen-btn-primary" onClick={handleSubmit} disabled={uploading}>
+          <button
+            type="submit"
+            className="docgen-btn docgen-btn-primary"
+            onClick={handleSubmit}
+            disabled={uploading || isDuplicateRevision}
+          >
             {uploading ? 'Uploading...' : 'Upload Revision'}
           </button>
         </div>
