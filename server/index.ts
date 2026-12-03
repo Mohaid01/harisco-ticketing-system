@@ -135,8 +135,14 @@ app.use('/api/external', externalUsersRouter);
 app.use('/api/field', fieldUsersRouter);
 app.use('/api/non-hq', nonHqUsersRouter);
 
-// Start Database and Server
-// Serve static frontend files in production
+// Log ALL requests to root path (for device debugging)
+app.use((req, res, next) => {
+  if (req.path === '/' || req.path.startsWith('/iclock')) {
+    console.log(`[DEVICE REQ] ${req.method} ${req.path}`, req.headers['request_code'] || '');
+  }
+  next();
+});
+
 app.use(express.static(path.join(__dirname, '../dist')));
 
 // Fallback all non-API routes to index.html (SPA routing)
