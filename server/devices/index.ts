@@ -46,6 +46,7 @@ const METHOD_MAP: Record<string, string> = {
 export function setupDeviceHandlers(app: express.Express, server: any) {
   // PT-5000 HTTP Device Route
   app.post('/', async (req: Request, res: Response) => {
+    console.log('RECEIVED');
     const requestCode = req.headers['request_code'] as string;
     const devId = (req.headers['dev_id'] as string) || 'UNKNOWN';
     const transId = (req.headers['trans_id'] as string) || 'ReceiveCommandAction';
@@ -66,6 +67,7 @@ export function setupDeviceHandlers(app: express.Express, server: any) {
       if (jsonStart !== -1 && jsonEnd !== -1 && jsonEnd > jsonStart) {
         payload = JSON.parse(rawString.substring(jsonStart, jsonEnd + 1));
       }
+      console.log('PAYLOAD', payload);
     } catch (err: unknown) {
       logger.error('âšŒ Failed to parse device payload JSON:', err);
     }
@@ -101,6 +103,8 @@ export function setupDeviceHandlers(app: express.Express, server: any) {
       }
 
       const scanMethod = String(verifyMode ?? 'Unknown');
+
+      console.log('PUNCH', userId, formattedTime, scanMethod, `PT-5000 Factory ${devId}`);
 
       if (userId) {
         await processFactoryAttendancePunch({
