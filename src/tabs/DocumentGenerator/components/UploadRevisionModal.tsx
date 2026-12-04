@@ -121,9 +121,9 @@ export const UploadRevisionModal: React.FC<UploadRevisionModalProps> = ({
   allUsers,
 }) => {
   const currentRev = document.revision || 'Rev 00';
-  const defaultRev = currentRev.startsWith('Rev 0')
+  const defaultRev = currentRev === 'Rev 00' ? 'Rev 00' : (currentRev.startsWith('Rev 0')
     ? `Rev 0${parseInt(currentRev.replace('Rev 0', ''), 10) + 1}`
-    : 'Rev 01';
+    : 'Rev 01');
 
   const todayIso = new Date().toISOString().split('T')[0];
 
@@ -140,10 +140,10 @@ export const UploadRevisionModal: React.FC<UploadRevisionModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [versions, setVersions] = useState<DocumentVersion[]>([]);
 
-  // Lock revision to Rev 01 when current is Rev 00
+  // When current revision is Rev 00, user can upload Rev 00 as the first real document
   const isInitialRevision = currentRev === 'Rev 00';
-  const lockedRevision = isInitialRevision ? 'Rev 01' : revision;
-  const availableRevisionOptions = isInitialRevision ? ['Rev 01'] : REVISION_OPTIONS;
+  const lockedRevision = isInitialRevision ? 'Rev 00' : revision;
+  const availableRevisionOptions = isInitialRevision ? ['Rev 00'] : REVISION_OPTIONS;
   const isDuplicateRevision = versions.some((v) => v.revision === lockedRevision);
 
   const fetchVersions = useCallback(async () => {
@@ -322,7 +322,7 @@ export const UploadRevisionModal: React.FC<UploadRevisionModalProps> = ({
           <input
             type="text"
             className="form-input"
-            value={document.revision}
+            value={document.revision === 'Rev 00' ? 'N/A' : document.revision}
             readOnly
             style={{ backgroundColor: 'var(--bg-primary)' }}
           />
@@ -346,7 +346,7 @@ export const UploadRevisionModal: React.FC<UploadRevisionModalProps> = ({
           </select>
           {isInitialRevision && (
             <div style={{ marginTop: '0.5rem', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-              Initial revision must be Rev 01.
+              Initial revision: Rev 00.
             </div>
           )}
         </div>

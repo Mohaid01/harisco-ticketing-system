@@ -503,18 +503,6 @@ router.post(
         return res.status(409).json({ error: `Revision ${nextRevision} already exists.` });
       }
 
-      // Initial revision Rev 00 must go to Rev 01
-      if (existing.revision === 'Rev 00' && nextRevision !== 'Rev 01') {
-        if (file) {
-          try {
-            fs.unlinkSync(file.path);
-          } catch {
-            // intentional: file cleanup is best-effort
-          }
-        }
-        return res.status(400).json({ error: 'Initial revision must be Rev 01.' });
-      }
-
       const nowIso = new Date().toISOString();
 
       let mergedSize = 0;

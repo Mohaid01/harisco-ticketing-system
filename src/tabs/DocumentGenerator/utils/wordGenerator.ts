@@ -356,40 +356,48 @@ export const generateDocumentWord = async (params: GenerateWordParams): Promise<
       for (let i = versions.length - 1; i >= 0; i--) {
         revisionRows.push(versions[i]);
       }
-    } else {
-      revisionRows.push({
-        revision,
-        uploaded_at: params.docDate,
-        note: content.description,
-      });
     }
 
     let newTableXml = tableXml;
-    for (let v = 0; v < revisionRows.length; v++) {
-      const rowIdx = 2 + v;
-      if (rowIdx >= rows.length) break;
+    if (revisionRows.length === 0) {
+      // No versions: clear all data rows (rows 2+) so revision table is empty
+      for (let i = 2; i < rows.length; i++) {
+        const rowXml = rows[i];
+        const cells = getCells(rowXml);
+        if (cells.length < 9) continue;
+        let newRowXml = rowXml;
+        for (let c = 0; c < 9; c++) {
+          newRowXml = newRowXml.replace(cells[c], setCellText(cells[c], ''));
+        }
+        newTableXml = newTableXml.replace(rowXml, newRowXml);
+      }
+    } else {
+      for (let v = 0; v < revisionRows.length; v++) {
+        const rowIdx = 2 + v;
+        if (rowIdx >= rows.length) break;
 
-      const version = revisionRows[v];
-      const rowXml = rows[rowIdx];
-      const cells = getCells(rowXml);
+        const version = revisionRows[v];
+        const rowXml = rows[rowIdx];
+        const cells = getCells(rowXml);
 
-      if (cells.length < 9) continue;
+        if (cells.length < 9) continue;
 
-      let newRowXml = rowXml;
-      newRowXml = newRowXml.replace(cells[0], setCellText(cells[0], version.revision || ''));
-      newRowXml = newRowXml.replace(
-        cells[1],
-        setCellText(cells[1], version.uploaded_at ? formatDateDDMMYYYY(version.uploaded_at) : '')
-      );
-      newRowXml = newRowXml.replace(cells[2], setCellText(cells[2], version.note || ''));
-      newRowXml = newRowXml.replace(cells[3], setCellText(cells[3], signOff.preparedByName || ''));
-      newRowXml = newRowXml.replace(cells[4], setCellText(cells[4], signOff.preparedByDate || ''));
-      newRowXml = newRowXml.replace(cells[5], setCellText(cells[5], signOff.checkedByName || ''));
-      newRowXml = newRowXml.replace(cells[6], setCellText(cells[6], signOff.checkedByDate || ''));
-      newRowXml = newRowXml.replace(cells[7], setCellText(cells[7], signOff.approvedByName || ''));
-      newRowXml = newRowXml.replace(cells[8], setCellText(cells[8], signOff.approvedByDate || ''));
+        let newRowXml = rowXml;
+        newRowXml = newRowXml.replace(cells[0], setCellText(cells[0], version.revision || ''));
+        newRowXml = newRowXml.replace(
+          cells[1],
+          setCellText(cells[1], version.uploaded_at ? formatDateDDMMYYYY(version.uploaded_at) : '')
+        );
+        newRowXml = newRowXml.replace(cells[2], setCellText(cells[2], version.note || ''));
+        newRowXml = newRowXml.replace(cells[3], setCellText(cells[3], signOff.preparedByName || ''));
+        newRowXml = newRowXml.replace(cells[4], setCellText(cells[4], signOff.preparedByDate || ''));
+        newRowXml = newRowXml.replace(cells[5], setCellText(cells[5], signOff.checkedByName || ''));
+        newRowXml = newRowXml.replace(cells[6], setCellText(cells[6], signOff.checkedByDate || ''));
+        newRowXml = newRowXml.replace(cells[7], setCellText(cells[7], signOff.approvedByName || ''));
+        newRowXml = newRowXml.replace(cells[8], setCellText(cells[8], signOff.approvedByDate || ''));
 
-      newTableXml = newTableXml.replace(rowXml, newRowXml);
+        newTableXml = newTableXml.replace(rowXml, newRowXml);
+      }
     }
 
     return xml.slice(0, tblStart) + newTableXml + xml.slice(tblEnd);
