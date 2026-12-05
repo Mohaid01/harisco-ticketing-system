@@ -1,43 +1,80 @@
 import {
   ArrowLeft,
   Award,
+  Ban,
   Calendar,
   CheckCircle2,
   FileText,
+  HardDrive,
+  MinusCircle,
   Send,
   ShieldAlert,
   Tag,
   User,
   UserCheck,
+  Users,
+  X,
 } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 
-import type { AppUser, Ticket, TicketStatus, TicketType } from '../types';
+import type { AppUser, Inventory, TaggedUserRef, Ticket, TicketStatus, TicketType } from '../types';
 
-import { ROLE_LABELS, TICKET_TYPE_LABELS, TICKET_TYPE_OPTIONS } from '../constants';
+import { CLOSED_TICKET_STATUSES, ROLE_LABELS, TICKET_TYPE_LABELS, TICKET_TYPE_OPTIONS } from '../constants';
+import { MentionText } from './MentionText';
+import { UserMentionTextarea } from './UserMentionTextarea';
+
+export interface TicketStatusUpdateOptions {
+  addToAssetTimeline?: boolean;
+  assetId?: string | null;
+  assetDeviceId?: string | null;
+  closureReason?: string;
+}
 
 interface TicketDetailsProps {
   ticket: Ticket;
   currentUser: AppUser;
+  users: AppUser[];
   itUsers: AppUser[];
+  inventory?: Inventory[];
   onBack: () => void;
-  onUpdateStatus: (ticketId: string, status: TicketStatus, actionMessage: string, quotation?: number) => void;
+  onUpdateStatus: (
+    ticketId: string,
+    status: TicketStatus,
+    actionMessage: string,
+    quotation?: number,
+    options?: TicketStatusUpdateOptions
+  ) => void;
   onAssignTicket: (ticketId: string, assigneeId: string, assigneeName: string) => void;
   onAddComment: (ticketId: string, content: string) => void;
-  onEditTicket?: (ticketId: string, data: { description: string; type: TicketType; justification: string }) => void;
+  onEditTicket?: (
+    ticketId: string,
+    data: {
+      description: string;
+      type: TicketType;
+      justification: string;
+      taggedUserIds?: string[];
+      taggedUsers?: TaggedUserRef[];
+      assetId?: string | null;
+      assetDeviceId?: string | null;
+    }
+  ) => void;
   onDeleteTicket?: (ticketId: string) => void;
+  onOpenAsset?: (assetId: string) => void;
 }
 
 export const TicketDetails: React.FC<TicketDetailsProps> = ({
   ticket,
   currentUser,
+  users,
   itUsers,
+  inventory = [],
   onBack,
   onUpdateStatus,
   onAssignTicket,
   onAddComment,
   onEditTicket,
   onDeleteTicket,
+  onOpenAsset,
 }) => {
   const [commentText, setCommentText] = useState('');
   const [quotationAmount, setQuotationAmount] = useState<string>('');
@@ -46,6 +83,51 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
   const [editDescription, setEditDescription] = useState(ticket.description);
   const [editJustification, setEditJustification] = useState(ticket.justification);
   const [editType, setEditType] = useState(ticket.type);
+  const [editTaggedUsers, setEditTaggedUsers] = useState<TaggedUserRef[]>(ticket.taggedUsers || []);
+  const [editAssetId, setEditAssetId] = useState<string>(ticket.assetId || '');
+
+  // Resolve / Closure Prompt modal state
+  const [resolveModalOpen, setResolveModalOpen] = useState(false);
+  const [addToTimeline, setAddToTimeline] = useState<boolean>(!!ticket.assetId || ticket.type === 'hardware' || ticket.type === 'maintenance');
+  const [resolveAssetId, setResolveAssetId] = useState<string>(ticket.assetId || '');
+  const [resolveNote, setResolveNote] = useState<string>('Resolved by IT in-house');
+  const [resolveError, setResolveError] = useState<string | null>(null);
+
+  // Reject / No Action Needed modal state
+  const [closureActionType, setClosureActionType] = useState<'rejected' | 'no_action_needed' | null>(null);
+  const [closureReasonInput, setClosureReasonInput] = useState<string>('');
+  const [closureError, setClosureError] = useState<string | null>(null);
+
+  const isTerminalClosed = CLOSED_TICKET_STATUSES.includes(ticket.status);
+
+  const taggableUsers = useMemo(() => {
+    const active = users.filter((u) => u.is_active !== 0 && u.id !== currentUser.id);
+    if (
+      currentUser.isDepartmentHead &&
+      !['it', 'manager', 'executive'].includes(currentUser.role) &&
+      currentUser.department
+    ) {
+      return active.filter((u) => u.department === currentUser.department);
+    }
+    return active;
+  }, [users, currentUser]);
+
+  const prioritizedAssets = useMemo(() => {
+    const taggedIds = new Set((ticket.taggedUsers || []).map((t) => t.userId));
+    return [...inventory].sort((a, b) => {
+      const aMatch =
+        a.assigned_user_id === ticket.reporterId || (a.assigned_user_id ? taggedIds.has(a.assigned_user_id) : false);
+      const bMatch =
+        b.assigned_user_id === ticket.reporterId || (b.assigned_user_id ? taggedIds.has(b.assigned_user_id) : false);
+      if (aMatch !== bMatch) return aMatch ? -1 : 1;
+      return a.device_id.localeCompare(b.device_id);
+    });
+  }, [inventory, ticket.reporterId, ticket.taggedUsers]);
+
+  const linkedAsset = useMemo(
+    () => (ticket.assetId ? inventory.find((a) => a.id === ticket.assetId) || null : null),
+    [inventory, ticket.assetId]
+  );
 
   // Submit comment
   const handleSubmitComment = (e: React.FormEvent) => {
@@ -75,8 +157,13 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
         return <span className="badge badge-m-app">Awaiting Manager</span>;
       case 'awaiting_handover':
         return <span className="badge badge-handover">Handover Ready</span>;
+      case 'resolved':
       case 'closed':
-        return <span className="badge badge-closed">Closed</span>;
+        return <span className="badge badge-closed">Resolved</span>;
+      case 'rejected':
+        return <span className="badge badge-rejected">Rejected</span>;
+      case 'no_action_needed':
+        return <span className="badge badge-no-action">No Action Needed</span>;
     }
   };
 
@@ -103,8 +190,58 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
 
   const canItClose = isAssignedEngineer && ticket.status === 'awaiting_it_approval';
 
-  const handleItResolve = () => {
-    onUpdateStatus(ticket.id, 'closed', 'Resolved by IT in-house');
+  const handleOpenResolveModal = () => {
+    setResolveError(null);
+    setResolveAssetId(ticket.assetId || '');
+    setAddToTimeline(!!ticket.assetId || ticket.type === 'hardware' || ticket.type === 'maintenance');
+    setResolveNote('Resolved by IT in-house');
+    setResolveModalOpen(true);
+  };
+
+  const handleConfirmResolve = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (addToTimeline && !resolveAssetId) {
+      setResolveError('Please select an Asset (Device ID) or choose "No" to resolve without adding a timeline node.');
+      return;
+    }
+    const chosenAsset = resolveAssetId ? inventory.find((a) => a.id === resolveAssetId) : null;
+    const message = resolveNote.trim() || 'Resolved by IT in-house';
+    const actionMessage =
+      addToTimeline && chosenAsset
+        ? `${message} (Added Repair/Maintenance node to ${chosenAsset.device_id})`
+        : message;
+
+    onUpdateStatus(ticket.id, 'resolved', actionMessage, undefined, {
+      addToAssetTimeline: addToTimeline,
+      assetId: addToTimeline ? resolveAssetId : ticket.assetId ?? null,
+      assetDeviceId: addToTimeline && chosenAsset ? chosenAsset.device_id : ticket.assetDeviceId ?? null,
+      closureReason: message,
+    });
+    setResolveModalOpen(false);
+  };
+
+  const handleConfirmClosure = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!closureActionType) return;
+    const trimmed = closureReasonInput.trim();
+    if (closureActionType === 'rejected' && !trimmed) {
+      setClosureError('Please enter a reason for rejecting this ticket.');
+      return;
+    }
+
+    const defaultMsg =
+      closureActionType === 'rejected'
+        ? `Rejected by IT: ${trimmed}`
+        : trimmed
+          ? `Closed as No Action Needed: ${trimmed}`
+          : 'Closed as No Action Needed';
+
+    onUpdateStatus(ticket.id, closureActionType, defaultMsg, undefined, {
+      closureReason: trimmed || undefined,
+    });
+    setClosureActionType(null);
+    setClosureReasonInput('');
+    setClosureError(null);
   };
 
   const handleItEscalateWithQuotation = () => {
@@ -126,10 +263,15 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
 
   const handleSaveEdit = () => {
     if (onEditTicket) {
+      const chosenAsset = editAssetId ? inventory.find((a) => a.id === editAssetId) : null;
       onEditTicket(ticket.id, {
         description: editDescription,
         type: editType,
         justification: editJustification,
+        taggedUserIds: editTaggedUsers.map((t) => t.userId),
+        taggedUsers: editTaggedUsers,
+        assetId: chosenAsset ? chosenAsset.id : null,
+        assetDeviceId: chosenAsset ? chosenAsset.device_id : null,
       });
     }
     setIsEditing(false);
@@ -222,11 +364,18 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
               </h2>
               {currentUser.role === 'it' && !isEditing && (
                 <div style={{ display: 'flex', gap: '0.425rem' }}>
-                  {ticket.status !== 'closed' && (
+                  {!isTerminalClosed && (
                     <button
                       className="btn btn-secondary"
                       style={{ padding: '0.2125rem 0.425rem', fontSize: '0.75rem' }}
-                      onClick={() => setIsEditing(true)}
+                      onClick={() => {
+                        setEditDescription(ticket.description);
+                        setEditJustification(ticket.justification);
+                        setEditType(ticket.type);
+                        setEditTaggedUsers(ticket.taggedUsers || []);
+                        setEditAssetId(ticket.assetId || '');
+                        setIsEditing(true);
+                      }}
                     >
                       Edit Ticket
                     </button>
@@ -276,15 +425,36 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
                 </div>
                 <div>
                   <label className="form-label" style={{ fontSize: '0.8rem', marginBottom: '0.2125rem' }}>
-                    Description
+                    Description (use @ to tag users)
                   </label>
-                  <textarea
-                    className="form-input"
-                    style={{ minHeight: '5.3125rem' }}
+                  <UserMentionTextarea
                     value={editDescription}
-                    onChange={(e) => setEditDescription(e.target.value)}
+                    onChange={setEditDescription}
+                    taggedUsers={editTaggedUsers}
+                    onTaggedUsersChange={setEditTaggedUsers}
+                    availableUsers={taggableUsers}
                   />
                 </div>
+                {inventory.length > 0 && (
+                  <div>
+                    <label className="form-label" style={{ fontSize: '0.8rem', marginBottom: '0.2125rem' }}>
+                      Linked IT Asset / Device (Optional)
+                    </label>
+                    <select
+                      className="form-input"
+                      value={editAssetId}
+                      onChange={(e) => setEditAssetId(e.target.value)}
+                    >
+                      <option value="">-- No Specific Asset Linked --</option>
+                      {prioritizedAssets.map((asset) => (
+                        <option key={asset.id} value={asset.id}>
+                          {asset.device_id} — {asset.company} {asset.category}
+                          {asset.assigned_user_name ? ` (${asset.assigned_user_name})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 {editType === 'upgrade' && (
                   <div>
                     <label className="form-label" style={{ fontSize: '0.8rem', marginBottom: '0.2125rem' }}>
@@ -334,11 +504,30 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
                           ? 'Issue Details'
                           : 'Problem Details'}
                     </h3>
-                    <div className="desc-card">{ticket.description}</div>
+                    <div className="desc-card">
+                      <MentionText text={ticket.description} taggedUsers={ticket.taggedUsers} />
+                    </div>
                   </>
                 )}
 
-                {(ticket.type === 'maintenance' || ticket.type === 'installation') && (
+                {ticket.type === 'maintenance' && (
+                  <>
+                    <h3
+                      style={{
+                        fontSize: '0.85rem',
+                        fontWeight: 600,
+                        margin: '0 0 0.425rem 0',
+                      }}
+                    >
+                      Maintenance Details
+                    </h3>
+                    <div className="desc-card">
+                      <MentionText text={ticket.description} taggedUsers={ticket.taggedUsers} />
+                    </div>
+                  </>
+                )}
+
+                {ticket.type === 'installation' && (
                   <>
                     <h3
                       style={{
@@ -353,7 +542,7 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
                       <ul style={{ paddingLeft: '1.0625rem', margin: 0 }}>
                         {ticket.description.split('\n').map((software, index) => (
                           <li key={index} style={{ marginBottom: '0.2125rem' }}>
-                            {software}
+                            <MentionText text={software} taggedUsers={ticket.taggedUsers} />
                           </li>
                         ))}
                       </ul>
@@ -376,7 +565,7 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
                       <ul style={{ paddingLeft: '1.0625rem', margin: 0 }}>
                         {ticket.description.split('\n').map((item, index) => (
                           <li key={index} style={{ marginBottom: '0.2125rem' }}>
-                            {item}
+                            <MentionText text={item} taggedUsers={ticket.taggedUsers} />
                           </li>
                         ))}
                       </ul>
@@ -586,11 +775,42 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
                     id="btn-it-resolve"
                     className="btn btn-success"
                     style={{ width: '100%' }}
-                    onClick={handleItResolve}
+                    onClick={handleOpenResolveModal}
                   >
                     <CheckCircle2 size={16} />
                     Mark as Resolved
                   </button>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                    <button
+                      id="btn-it-reject"
+                      type="button"
+                      className="btn btn-danger"
+                      style={{ width: '100%', fontSize: '0.8rem', padding: '0.48rem 0.6rem' }}
+                      onClick={() => {
+                        setClosureError(null);
+                        setClosureReasonInput('');
+                        setClosureActionType('rejected');
+                      }}
+                    >
+                      <Ban size={14} />
+                      Reject
+                    </button>
+                    <button
+                      id="btn-it-no-action"
+                      type="button"
+                      className="btn btn-warning"
+                      style={{ width: '100%', fontSize: '0.8rem', padding: '0.48rem 0.6rem' }}
+                      onClick={() => {
+                        setClosureError(null);
+                        setClosureReasonInput('');
+                        setClosureActionType('no_action_needed');
+                      }}
+                    >
+                      <MinusCircle size={14} />
+                      No Action Needed
+                    </button>
+                  </div>
 
                   {ticket.quotation === undefined ||
                     (ticket.quotation === null && (
@@ -673,16 +893,21 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
                       color: 'var(--text-secondary)',
                     }}
                   >
-                    {ticket.status === 'closed'
-                      ? 'This ticket is closed. No further workflow transitions are possible.'
+                    {isTerminalClosed
+                      ? `This ticket is closed (${ticket.status === 'rejected' ? 'Rejected' : ticket.status === 'no_action_needed' ? 'No Action Needed' : 'Resolved'}). No further workflow transitions are possible.`
                       : 'No actions currently required for your role.'}
                   </p>
+                  {isTerminalClosed && ticket.closureReason && (
+                    <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '0.3rem' }}>
+                      Note: {ticket.closureReason}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
 
             {/* Assignee modification dropdown for IT users only */}
-            {currentUser.role === 'it' && ticket.status !== 'closed' && (
+            {currentUser.role === 'it' && !isTerminalClosed && (
               <div
                 style={{
                   marginTop: '1.0625rem',
@@ -819,6 +1044,54 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
                 </div>
               </div>
 
+              {/* Tagged Users (On Behalf Of) */}
+              {ticket.taggedUsers && ticket.taggedUsers.length > 0 && (
+                <div>
+                  <span className="form-label" style={{ fontSize: '0.72rem', textTransform: 'uppercase' }}>
+                    Tagged Users
+                  </span>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginTop: '0.3rem' }}>
+                    <Users size={15} style={{ color: 'var(--text-muted)', marginTop: '0.15rem' }} />
+                    {ticket.taggedUsers.map((tag) => (
+                      <span key={tag.userId} className="ticket-mention-pill">
+                        @{tag.userName}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Linked Asset / Device */}
+              {(linkedAsset || ticket.assetDeviceId) && (
+                <div>
+                  <span className="form-label" style={{ fontSize: '0.72rem', textTransform: 'uppercase' }}>
+                    Linked IT Asset
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.425rem', marginTop: '0.2125rem' }}>
+                    <HardDrive size={16} style={{ color: 'var(--text-muted)' }} />
+                    {linkedAsset && onOpenAsset ? (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{
+                          padding: '0.2rem 0.55rem',
+                          fontSize: '0.78rem',
+                          fontFamily: 'var(--font-mono)',
+                          color: '#93c5fd',
+                        }}
+                        onClick={() => onOpenAsset(linkedAsset.id)}
+                      >
+                        {linkedAsset.device_id}
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: '0.85rem', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
+                        {linkedAsset?.device_id || ticket.assetDeviceId}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Date Created */}
               <div>
                 <span className="form-label" style={{ fontSize: '0.72rem', textTransform: 'uppercase' }}>
@@ -872,6 +1145,173 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Resolve Ticket Prompt Modal — asks whether to add Repair/Maintenance node to Asset Timeline */}
+      {resolveModalOpen && (
+        <div className="modal-overlay" onClick={() => setResolveModalOpen(false)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="panel-header inv-modal-header">
+              <h2 className="panel-title inv-modal-title">Resolve Ticket {ticket.id}</h2>
+              <button
+                type="button"
+                className="btn btn-secondary inv-modal-close-btn"
+                onClick={() => setResolveModalOpen(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmResolve}>
+              <div className="inv-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                {resolveError && <div className="inv-error-msg">{resolveError}</div>}
+
+                <div>
+                  <label className="form-label" style={{ display: 'block', marginBottom: '0.45rem' }}>
+                    Add this ticket to an Asset Timeline?
+                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                    <button
+                      type="button"
+                      className={`btn ${addToTimeline ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => {
+                        setAddToTimeline(true);
+                        setResolveError(null);
+                      }}
+                    >
+                      Yes — Add Node
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn ${!addToTimeline ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => {
+                        setAddToTimeline(false);
+                        setResolveError(null);
+                      }}
+                    >
+                      No — Resolve Only
+                    </button>
+                  </div>
+                </div>
+
+                {addToTimeline && (
+                  <>
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label htmlFor="resolve-asset-select" className="form-label">
+                        Select Asset (Device ID) *
+                      </label>
+                      <select
+                        id="resolve-asset-select"
+                        className="form-input"
+                        value={resolveAssetId}
+                        onChange={(e) => setResolveAssetId(e.target.value)}
+                        required={addToTimeline}
+                      >
+                        <option value="">-- Select IT Device --</option>
+                        {prioritizedAssets.map((asset) => (
+                          <option key={asset.id} value={asset.id}>
+                            {asset.device_id} — {asset.company} {asset.category}
+                            {asset.assigned_user_name ? ` (${asset.assigned_user_name})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div
+                      style={{
+                        backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                        border: '0.0531rem solid rgba(245, 158, 11, 0.35)',
+                        borderRadius: 'var(--radius-md)',
+                        padding: '0.55rem 0.75rem',
+                        fontSize: '0.78rem',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      A <strong>Repair/Maintenance</strong> node will be added to the selected asset&apos;s timeline with
+                      category <strong>{TICKET_TYPE_LABELS[ticket.type]}</strong>.
+                    </div>
+                  </>
+                )}
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label htmlFor="resolve-note-input" className="form-label">
+                    Resolution Note
+                  </label>
+                  <textarea
+                    id="resolve-note-input"
+                    className="form-input"
+                    style={{ minHeight: '4.25rem', resize: 'vertical' }}
+                    value={resolveNote}
+                    onChange={(e) => setResolveNote(e.target.value)}
+                    placeholder="Summary of resolution or repair performed..."
+                  />
+                </div>
+              </div>
+              <div className="inv-modal-footer">
+                <button type="button" className="btn btn-secondary" onClick={() => setResolveModalOpen(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-success">
+                  <CheckCircle2 size={15} />
+                  Confirm Resolve
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Reject / No Action Needed Closure Modal */}
+      {closureActionType && (
+        <div className="modal-overlay" onClick={() => setClosureActionType(null)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="panel-header inv-modal-header">
+              <h2 className="panel-title inv-modal-title">
+                {closureActionType === 'rejected' ? 'Reject Ticket' : 'Mark as No Action Needed'}
+              </h2>
+              <button
+                type="button"
+                className="btn btn-secondary inv-modal-close-btn"
+                onClick={() => setClosureActionType(null)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmClosure}>
+              <div className="inv-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {closureError && <div className="inv-error-msg">{closureError}</div>}
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label htmlFor="closure-reason-input" className="form-label">
+                    {closureActionType === 'rejected' ? 'Rejection Reason *' : 'Note (Optional)'}
+                  </label>
+                  <textarea
+                    id="closure-reason-input"
+                    className="form-input"
+                    style={{ minHeight: '4.5rem', resize: 'vertical' }}
+                    placeholder={
+                      closureActionType === 'rejected'
+                        ? 'Explain why this ticket is being rejected...'
+                        : 'Explain why no action is needed...'
+                    }
+                    value={closureReasonInput}
+                    onChange={(e) => setClosureReasonInput(e.target.value)}
+                    required={closureActionType === 'rejected'}
+                  />
+                </div>
+              </div>
+              <div className="inv-modal-footer">
+                <button type="button" className="btn btn-secondary" onClick={() => setClosureActionType(null)}>
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className={`btn ${closureActionType === 'rejected' ? 'btn-danger' : 'btn-warning'}`}
+                >
+                  {closureActionType === 'rejected' ? 'Confirm Rejection' : 'Confirm No Action Needed'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
