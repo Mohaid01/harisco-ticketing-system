@@ -2,6 +2,7 @@ import type {
   AdminTicketCategory,
   AdminTicketStatus,
   AppUser,
+  AssetTimelineNodeType,
   InventoryCategory,
   InventoryEntity,
   InventoryStatus,
@@ -129,7 +130,10 @@ export const STATUS_LABELS: Record<TicketStatus, string> = {
   awaiting_it_approval: 'In Progress',
   awaiting_manager_approval: 'Awaiting Manager Approval',
   awaiting_handover: 'Awaiting Handover',
-  closed: 'Closed',
+  resolved: 'Resolved',
+  rejected: 'Rejected',
+  no_action_needed: 'No Action Needed',
+  closed: 'Resolved',
 };
 
 export const STATUS_OPTIONS = [
@@ -158,12 +162,62 @@ export const STATUS_OPTIONS = [
     bg: 'rgba(6, 182, 212, 0.12)',
   },
   {
-    value: 'closed' as TicketStatus,
-    label: 'Closed',
+    value: 'resolved' as TicketStatus,
+    label: 'Resolved',
     color: '#10b981',
     bg: 'rgba(16, 185, 129, 0.12)',
   },
+  {
+    value: 'rejected' as TicketStatus,
+    label: 'Rejected',
+    color: '#ef4444',
+    bg: 'rgba(239, 68, 68, 0.12)',
+  },
+  {
+    value: 'no_action_needed' as TicketStatus,
+    label: 'No Action Needed',
+    color: '#eab308',
+    bg: 'rgba(234, 179, 8, 0.12)',
+  },
 ];
+
+export const CLOSED_TICKET_STATUSES: TicketStatus[] = ['resolved', 'rejected', 'no_action_needed', 'closed'];
+
+export const ASSET_TIMELINE_NODE_META: Record<
+  AssetTimelineNodeType,
+  { label: string; color: string; bg: string; border: string }
+> = {
+  Stock: {
+    label: 'Stock',
+    color: '#64748b',
+    bg: 'rgba(100, 116, 139, 0.14)',
+    border: 'rgba(100, 116, 139, 0.35)',
+  },
+  Assign: {
+    label: 'Assign',
+    color: '#3b82f6',
+    bg: 'rgba(14, 82, 155, 0.18)',
+    border: 'rgba(59, 130, 246, 0.4)',
+  },
+  Rotate: {
+    label: 'Rotate',
+    color: '#06b6d4',
+    bg: 'rgba(6, 182, 212, 0.14)',
+    border: 'rgba(6, 182, 212, 0.38)',
+  },
+  'Un-Assign': {
+    label: 'Un-Assign',
+    color: '#a855f7',
+    bg: 'rgba(168, 85, 247, 0.14)',
+    border: 'rgba(168, 85, 247, 0.38)',
+  },
+  'Repair/Maintenance': {
+    label: 'Repair / Maintenance',
+    color: '#f59e0b',
+    bg: 'rgba(245, 158, 11, 0.14)',
+    border: 'rgba(245, 158, 11, 0.38)',
+  },
+};
 
 export const INITIAL_USERS: AppUser[] = [
   {

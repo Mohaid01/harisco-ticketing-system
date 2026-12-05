@@ -1,4 +1,4 @@
-import { CircleCheckBig, Edit, Filter, HardDrive, Layers, Search, Trash, UserCheck, UserPlus, X } from 'lucide-react';
+import { CircleCheckBig, Edit, Filter, HardDrive, Layers, RefreshCw, Search, Trash, UserCheck, UserPlus, X } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 
 import type { AppUser, Inventory, InventoryCategory, InventoryEntity, InventoryStatus } from '../../types';
@@ -27,6 +27,7 @@ interface InventoryTabProps {
   onEntityFilterChange?: (e: string) => void;
   onRegisterClick: () => void;
   onAssignOpen: (inventoryId: string) => void;
+  onRotateOpen?: (inventoryId: string) => void;
   onUpdateInventory: (
     id: string,
     patch: {
@@ -68,6 +69,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
   onEntityFilterChange,
   onRegisterClick,
   onAssignOpen,
+  onRotateOpen,
   onUpdateInventory,
   onDeleteInventory,
   onRowClick,
@@ -573,20 +575,37 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                               </button>
                             )}
                             {item.status === 'Assigned' && isIT && (
-                              <button
-                                className="btn btn-secondary"
-                                style={{ width: '2.2rem', height: '1.875rem', padding: 0 }}
-                                aria-label="Un-assign inventory"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (!window.confirm('Are you sure you want to un-assign this asset?')) {
-                                    return;
-                                  }
-                                  onUpdateInventory(item.id, { status: 'Stocked', assigned_user_id: null });
-                                }}
-                              >
-                                <CircleCheckBig size={14} />
-                              </button>
+                              <>
+                                {onRotateOpen && (
+                                  <button
+                                    className="btn btn-secondary"
+                                    style={{ width: '2.2rem', height: '1.875rem', padding: 0 }}
+                                    aria-label="Rotate asset"
+                                    title="Rotate Asset"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onRotateOpen(item.id);
+                                    }}
+                                  >
+                                    <RefreshCw size={14} />
+                                  </button>
+                                )}
+                                <button
+                                  className="btn btn-secondary"
+                                  style={{ width: '2.2rem', height: '1.875rem', padding: 0 }}
+                                  aria-label="Un-assign inventory"
+                                  title="Un-Assign Asset"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (!window.confirm('Are you sure you want to un-assign this asset?')) {
+                                      return;
+                                    }
+                                    onUpdateInventory(item.id, { status: 'Stocked', assigned_user_id: null });
+                                  }}
+                                >
+                                  <CircleCheckBig size={14} />
+                                </button>
+                              </>
                             )}
                             {isIT && (
                               <button

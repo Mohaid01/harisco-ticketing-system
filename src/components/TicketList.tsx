@@ -14,7 +14,7 @@ import React, { useMemo, useState } from 'react';
 
 import type { AppUser, Ticket, TicketStatus, TicketType } from '../types';
 
-import { STATUS_OPTIONS, TICKET_TYPE_LABELS, TICKET_TYPE_OPTIONS } from '../constants';
+import { CLOSED_TICKET_STATUSES, STATUS_OPTIONS, TICKET_TYPE_LABELS, TICKET_TYPE_OPTIONS } from '../constants';
 import { LoadingSpinner } from './LoadingSpinner';
 
 interface TicketListProps {
@@ -62,21 +62,28 @@ export const TicketList: React.FC<TicketListProps> = ({
 
   // Filter based on user role + dropdown filters + search query
   const filteredTickets = useMemo(() => {
+    const q = searchQuery.toLowerCase();
     return tickets
       .filter((ticket) => {
         // RBAC: Employee only sees own tickets, IT, Managers and Executives see all
         // Search text filter
         const matchesSearch =
-          ticket.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          ticket.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          ticket.reporterName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          TICKET_TYPE_LABELS[ticket.type].toLowerCase().includes(searchQuery.toLowerCase());
+          ticket.description.toLowerCase().includes(q) ||
+          ticket.id.toLowerCase().includes(q) ||
+          ticket.reporterName.toLowerCase().includes(q) ||
+          TICKET_TYPE_LABELS[ticket.type].toLowerCase().includes(q) ||
+          (ticket.assetDeviceId || '').toLowerCase().includes(q) ||
+          (ticket.taggedUsers || []).some((u) => u.userName.toLowerCase().includes(q));
 
         // Dropdown type filter
         const matchesType = typeFilter === 'all' || ticket.type === typeFilter;
 
-        // Dropdown status filter
-        const matchesStatus = statusFilter === 'all' || ticket.status === statusFilter;
+        // Dropdown status filter (treat legacy 'closed' as 'resolved')
+        const matchesStatus =
+          statusFilter === 'all' ||
+          (statusFilter === 'all_closed' && CLOSED_TICKET_STATUSES.includes(ticket.status)) ||
+          (statusFilter === 'resolved' && (ticket.status === 'resolved' || ticket.status === 'closed')) ||
+          ticket.status === statusFilter;
 
         // Dropdown assignee filter
         const matchesAssignee = assigneeFilter === 'all' || ticket.assigneeName === assigneeFilter;
@@ -103,7 +110,10 @@ export const TicketList: React.FC<TicketListProps> = ({
   const awaitingManager = tickets.filter((t) => t.status === 'awaiting_manager_approval').length;
   const open = tickets.filter((t) => t.status === 'open').length;
   const awaitingHandover = tickets.filter((t) => t.status === 'awaiting_handover').length;
-  const closed = tickets.filter((t) => t.status === 'closed').length;
+  const resolvedCount = tickets.filter((t) => t.status === 'resolved' || t.status === 'closed').length;
+  const rejectedCount = tickets.filter((t) => t.status === 'rejected').length;
+  const noActionCount = tickets.filter((t) => t.status === 'no_action_needed').length;
+  const closed = resolvedCount + rejectedCount + noActionCount;
 
   const getStatusBadge = (status: TicketStatus) => {
     switch (status) {
@@ -125,8 +135,13 @@ export const TicketList: React.FC<TicketListProps> = ({
         return <span className="badge badge-m-app">Mgr Apprv</span>;
       case 'awaiting_handover':
         return <span className="badge badge-handover">Handover Ready</span>;
+      case 'resolved':
       case 'closed':
-        return <span className="badge badge-closed">Closed</span>;
+        return <span className="badge badge-closed">Resolved</span>;
+      case 'rejected':
+        return <span className="badge badge-rejected">Rejected</span>;
+      case 'no_action_needed':
+        return <span className="badge badge-no-action">No Action Needed</span>;
     }
   };
 
@@ -238,7 +253,7 @@ export const TicketList: React.FC<TicketListProps> = ({
         <div
           className="stat-card done"
           onClick={() => {
-            setStatusFilter('closed');
+            setStatusFilter('all_closed');
           }}
         >
           <div className="stat-header">
@@ -248,7 +263,9 @@ export const TicketList: React.FC<TicketListProps> = ({
             </div>
           </div>
           <span className="stat-value">{closed}</span>
-          <span className="stat-desc">Completed tickets</span>
+          <span className="stat-desc">
+            {resolvedCount} Resolved · {rejectedCount} Rejected · {noActionCount} No Action
+          </span>
         </div>
       </div>
 
@@ -369,6 +386,7 @@ export const TicketList: React.FC<TicketListProps> = ({
               onChange={(e) => setStatusFilter(e.target.value)}
             >
               <option value="all">All Statuses</option>
+              <option value="all_closed">All Closed (Resolved / Rejected / No Action)</option>
               {STATUS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
