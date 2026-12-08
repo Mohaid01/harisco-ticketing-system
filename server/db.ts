@@ -672,8 +672,8 @@ export async function initDb() {
         CREATE TABLE inventory_new (
           id TEXT PRIMARY KEY,
           company TEXT NOT NULL,
-          entity TEXT CHECK(entity IN ('HQ','Factory','External')),
-          category TEXT NOT NULL CHECK(category IN ('Laptop','Monitor','Mouse','Keyboard','Printer','Mobile')),
+          entity TEXT CHECK(entity IN ('HQ','Factory','External','Others')),
+          category TEXT NOT NULL CHECK(category IN ('Laptop','Monitor','Mouse','Keyboard','Printer','Mobile','AccessPoint','Switch','Router','IPPhones','DoorLocks','Charger')),
           details TEXT NOT NULL,
           device_id TEXT NOT NULL UNIQUE,
           sn_mac_address TEXT NOT NULL UNIQUE,
@@ -688,7 +688,7 @@ export async function initDb() {
       await db.exec(`
         INSERT INTO inventory_new (id, company, entity, category, details, device_id, sn_mac_address, status, assigned_user_id, assigned_user_name, attachment, created_at, updated_at)
         SELECT id, company,
-          CASE WHEN entity IN ('HQ','Factory','External') THEN entity ELSE NULL END,
+          CASE WHEN entity IN ('HQ','Factory','External','Others') THEN entity ELSE NULL END,
           category, details, device_id, sn_mac_address, status, assigned_user_id, assigned_user_name, attachment, created_at, updated_at
         FROM inventory;
       `);
@@ -699,7 +699,7 @@ export async function initDb() {
       logger.info('inventory entity column migrated to allow NULL.');
     }
   } catch (err) {
-    logger.error('Failed to migrate inventory entity column to NULL:', err);
+    logger.error('Failed to migrate inventory entity column to NULL:', err instanceof Error ? err.message : String(err));
   }
 
   // Backfill empty or invalid entity values to NULL
