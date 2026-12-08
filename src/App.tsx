@@ -37,7 +37,6 @@ import { AssignInventoryModal } from './components/Modals/AssignInventoryModal';
 import { ChangePasswordModal } from './components/Modals/ChangePasswordModal';
 import { CreateNoticeModal } from './components/Modals/CreateNoticeModal';
 import { EditNoticeModal } from './components/Modals/EditNoticeModal';
-import { InventoryDetailsModal } from './components/Modals/InventoryDetailsModal';
 import { NewAdminTicketModal } from './components/Modals/NewAdminTicketModal';
 import { NewHSETicketModal } from './components/Modals/NewHSETicketModal';
 import { NewTicketModal } from './components/Modals/NewTicketModal';
@@ -145,12 +144,17 @@ function pathToTab(pathname: string): {
   };
 
   if (parts.length === 0) return { tab: 'noticeboard', ticketId: null, assetId: null };
+  if (parts.length === 0) return { tab: 'noticeboard', ticketId: null, assetId: null };
 
   const base = parts[0];
   const ticketId = (base === 'tickets' || base === 'admin-tickets') && parts[1] ? parts[1] : null;
   const assetId = base === 'inventory' && parts[1] ? parts[1] : null;
-
   if (base === 'tickets' || base === 'admin-tickets') {
+    return { tab: tabMap[base] || 'noticeboard', ticketId, assetId: null };
+  }
+
+  if (base === 'inventory') {
+    return { tab: 'inventory', ticketId: null, assetId };
     return { tab: tabMap[base] || 'noticeboard', ticketId, assetId: null };
   }
 
@@ -172,6 +176,7 @@ function pathToTab(pathname: string): {
   }
 
   return { tab: tabMap[base] || 'noticeboard', ticketId: null, assetId: null };
+  return { tab: tabMap[base] || 'noticeboard', ticketId: null, assetId: null };
 }
 
 function tabToPath(
@@ -184,6 +189,9 @@ function tabToPath(
   const base = `/${tab.replace('_', '-')}`;
   if ((tab === 'tickets' || tab === 'admin_tickets' || tab === 'hse_tickets') && ticketId) {
     return `${base}/${ticketId}`;
+  }
+  if (tab === 'inventory' && assetId) {
+    return `${base}/${assetId}`;
   }
   if (tab === 'inventory' && assetId) {
     return `${base}/${assetId}`;
@@ -209,6 +217,7 @@ function App() {
     if (typeof window !== 'undefined') {
       return pathToTab(window.location.pathname);
     }
+    return { tab: 'noticeboard', ticketId: null, assetId: null };
     return { tab: 'noticeboard', ticketId: null, assetId: null };
   };
 
@@ -315,6 +324,7 @@ function App() {
     setSelectedTicketId(tab === 'tickets' ? ticketId || null : null);
     setSelectedAdminTicketId(tab === 'admin_tickets' ? ticketId || null : null);
     setSelectedAssetId(null);
+    setSelectedAssetId(null);
     if (tab === 'attendance' || tab === 'factory_attendance') {
       setAttendanceViewMode(attendanceView || 'summary');
       setAttendanceSelectedUserId(attendanceUserId);
@@ -325,6 +335,7 @@ function App() {
     const path = tabToPath(tab, ticketId);
     window.history.pushState({}, '', path);
     setActiveTab(tab);
+    setSelectedAssetId(null);
     setSelectedAssetId(null);
     if (tab === 'tickets') setSelectedTicketId(ticketId);
     if (tab === 'admin_tickets') setSelectedAdminTicketId(ticketId);
@@ -347,6 +358,7 @@ function App() {
     setSelectedTicketId(null);
     setSelectedAdminTicketId(null);
     setSelectedHSETicketId(null);
+    setSelectedAssetId(null);
     setSelectedAssetId(null);
     if (activeTab === 'attendance' || activeTab === 'factory_attendance') {
       setAttendanceViewMode('summary');
@@ -371,6 +383,7 @@ function App() {
       setActiveTab(fallback);
       setSelectedTicketId(null);
       setSelectedAdminTicketId(null);
+      setSelectedAssetId(null);
       setSelectedAssetId(null);
       setAttendanceViewMode('summary');
       setAttendanceSelectedUserId(undefined);
@@ -442,6 +455,7 @@ function App() {
         setSelectedTicketId(tab === 'tickets' ? ticketId : null);
         setSelectedAdminTicketId(tab === 'admin_tickets' ? ticketId : null);
         setSelectedAssetId(tab === 'inventory' ? assetId : null);
+        setSelectedAssetId(tab === 'inventory' ? assetId : null);
         if (tab === 'attendance' || tab === 'factory_attendance') {
           setAttendanceViewMode(attendanceView || 'summary');
           setAttendanceSelectedUserId(attendanceUserId);
@@ -453,6 +467,7 @@ function App() {
         setActiveTab(fallback);
         setSelectedTicketId(null);
         setSelectedAdminTicketId(null);
+        setSelectedAssetId(null);
         setSelectedAssetId(null);
         setAttendanceViewMode('summary');
         setAttendanceSelectedUserId(undefined);
@@ -822,6 +837,14 @@ function App() {
       }
     }
 
+    if (selectedAssetId) {
+      const asset = inventory.find((a) => a.id === selectedAssetId);
+      if (asset) {
+        document.title = `${asset.device_id} | ${APP_TITLE}`;
+        return;
+      }
+    }
+
     const tabName = activeTab
       .split('_')
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
@@ -1125,6 +1148,7 @@ function App() {
 
       const targetTicket = tickets.find((t) => t.id === ticketId);
 
+
       setTickets((prevTickets) =>
         prevTickets.map((t) => {
           if (t.id !== ticketId) return t;
@@ -1136,11 +1160,43 @@ function App() {
             assetId: options?.assetId !== undefined ? options.assetId : t.assetId,
             assetDeviceId: options?.assetDeviceId !== undefined ? options.assetDeviceId : t.assetDeviceId,
             closureReason: options?.closureReason !== undefined ? options.closureReason : t.closureReason,
+            // assetId: options?.assetId !== undefined ? options.assetId : t.assetId,
+            // assetDeviceId: options?.assetDeviceId !== undefined ? options.assetDeviceId : t.assetDeviceId,
+            // closureReason: options?.closureReason !== undefined ? options.closureReason : t.closureReason,
             comments: [...t.comments, newComment],
             activityLogs: [...t.activityLogs, result.newLog],
           };
         })
       );
+
+      // Optimistically append Repair/Maintenance node on the frontend asset timeline when resolved with asset linkage
+      if (status === 'resolved' && options?.addToAssetTimeline && options.assetId && targetTicket) {
+        const assetId = options.assetId;
+        const repairNode: AssetTimelineNode = {
+          id: `atl-repair-${Date.now()}`,
+          asset_id: assetId,
+          node_type: 'Repair/Maintenance',
+          title: `Repair/Maintenance — ${ticketId}`,
+          notes: options.closureReason || actionMessage,
+          ticket_id: ticketId,
+          ticket_category: targetTicket.type,
+          performed_by_id: currentUser.id,
+          performed_by_name: currentUser.name,
+          created_at: result.updatedAt || new Date().toISOString(),
+          images: [],
+        };
+        setAssetTimelines((prev) => {
+          const base =
+            prev[assetId] ||
+            (inventory.find((a) => a.id === assetId)
+              ? buildFallbackTimeline(inventory.find((a) => a.id === assetId)!)
+              : []);
+          return {
+            ...prev,
+            [assetId]: [repairNode, ...base],
+          };
+        });
+      }
 
       // Optimistically append Repair/Maintenance node on the frontend asset timeline when resolved with asset linkage
       if (status === 'resolved' && options?.addToAssetTimeline && options.assetId && targetTicket) {
@@ -1255,6 +1311,9 @@ function App() {
             taggedUsers: data.taggedUsers ?? t.taggedUsers,
             assetId: data.assetId !== undefined ? data.assetId : t.assetId,
             assetDeviceId: data.assetDeviceId !== undefined ? data.assetDeviceId : t.assetDeviceId,
+            // taggedUsers: data.taggedUsers ?? t.taggedUsers,
+            // assetId: data.assetId !== undefined ? data.assetId : t.assetId,
+            // assetDeviceId: data.assetDeviceId !== undefined ? data.assetDeviceId : t.assetDeviceId,
             updatedAt: result.updatedAt,
             activityLogs: [...t.activityLogs, result.newLog],
           };
@@ -3264,13 +3323,13 @@ function App() {
         />
       )}
 
-      {/* Inventory Details Modal */}
+      {/* Inventory Details Modal
       <InventoryDetailsModal
         isOpen={selectedInventory !== null}
         onClose={() => setSelectedInventory(null)}
         inventory={selectedInventory}
-        users={allAssignableUsers}
-      />
+        users={allAssignableUsers} */}
+      {/* /> */}
     </div>
   );
 }
