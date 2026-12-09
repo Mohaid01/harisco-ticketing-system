@@ -253,7 +253,14 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
       ticket.id,
       'awaiting_manager_approval',
       `Approved by IT - Escalated to Manager with Quotation: Rs ${quotationAmount}`,
-      Number(quotationAmount)
+      Number(quotationAmount),
+      ticket.assetId
+        ? {
+            addToAssetTimeline: true,
+            assetId: ticket.assetId,
+            closureReason: `Quotation attached: Rs ${quotationAmount}`,
+          }
+        : undefined
     );
   };
 
@@ -842,7 +849,7 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
                           onClick={handleItEscalateWithQuotation}
                         >
                           <CheckCircle2 size={16} />
-                          Submit Quotation & Escalate
+                           Attach Quotation
                         </button>
                       </div>
                     ))}

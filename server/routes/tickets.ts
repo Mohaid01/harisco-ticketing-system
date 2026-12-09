@@ -410,13 +410,27 @@ router.post(
         }
       }
 
-      const response: UpdateTicketStatusResponse = {
-        success: true,
-        status,
-        updatedAt: timestamp,
-        quotation: quotation !== undefined ? quotation : ticket.quotation,
-        newLog,
-      };
+      // Asset Timeline: create node when quotation is attached (escalation to manager)
+      if (quotation !== undefined && assetId) {
+        try {
+          const asset = await db.get<DbInventory>('SELECT * FROM inventory WHERE id = ?', [assetId]);
+          if (asset) {
+            await createTimelineNode(db, {
+              asset_id: assetId,
+              node_type: 'Repair/Maintenance',
+              title: `Quotation Attached: Rs ${quotation}`,
+              notes: actionMessage,
+              ticket_id: ticketId,
+              ticket_category: ticket.type,
+              performed_by_id: req.user?.id || 'system',
+              performed_by_name: req.user?.name || 'IT Inventory',
+              created_at: timestamp,
+            });
+          }
+        } catch (timelineErr) {
+          logger.error('Failed to create asset timeline node for quotation:', timelineErr instanceof Error ? timelineErr.message : String(timelineErr));
+        }
+      }
 
       sseClients.broadcast(
         `data: ${JSON.stringify({ type: 'ticket_update', action: 'status_changed', data: { id: ticketId, ...response } })}\n\n`,
