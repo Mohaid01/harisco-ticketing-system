@@ -410,6 +410,14 @@ router.post(
         }
       }
 
+      const response: UpdateTicketStatusResponse = {
+        success: true,
+        status,
+        updatedAt: timestamp,
+        quotation: quotation !== undefined ? quotation : ticket.quotation,
+        newLog,
+      };
+
       // Asset Timeline: create node when quotation is attached (escalation to manager)
       if (quotation !== undefined && assetId) {
         try {

@@ -260,10 +260,10 @@ export interface CreateAssetTimelineNodeRequestBody {
 
 export interface TicketTaggedUser {
   id: number;
-  ticket_id: string;
-  user_id: string;
-  user_name: string;
-  user_username?: string | null;
+  ticketId: string;
+  userId: string;
+  userName: string;
+  userUsername?: string | null;
 }
 
 export interface TicketTaggedUserRequestBody {
@@ -868,6 +868,9 @@ export interface CreateTicketResponse {
   assigneeName: string | null;
   comments: DbComment[];
   activityLogs: DbActivityLog[];
+  asset_id?: string | null;
+  closure_reason?: string | null;
+  taggedUsers?: TicketTaggedUser[];
 }
 
 export interface UpdateTicketStatusResponse {
