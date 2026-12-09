@@ -10,13 +10,18 @@ import type {
   AuthRequest,
   AssignInventoryRequestBody,
   AssignInventoryResponse,
+  AssetTimelineNodeResponse,
+  AssetTimelineResponse,
   CreateAssetTimelineNodeRequestBody,
   CreateInventoryRequestBody,
+  DbAssetTimelineImage,
   DbAssetTimelineNode,
   DbInventory,
   DbTicket,
   InventoryResponse,
   InventoriesResponse,
+  TicketResponse,
+  UpdateInventoryRequestBody,
 } from '../types/index.ts';
 
 import { getDb } from '../db.ts';
@@ -79,6 +84,23 @@ async function resolveUserAcrossTables(db: ReturnType<typeof getDb>, userId: str
     );
   }
   return u;
+}
+
+// Business rule: each user can only be assigned one device of each category.
+// Returns the conflicting device if one exists, otherwise null.
+// excludeId is the device being reassigned (so it doesn't conflict with itself).
+async function checkOneDevicePerCategoryPerUser(
+  db: ReturnType<typeof getDb>,
+  userId: string,
+  category: string,
+  excludeId?: string
+) {
+  const query = excludeId
+    ? 'SELECT id, device_id, category FROM inventory WHERE assigned_user_id = ? AND category = ? AND id != ? AND status = ?'
+    : 'SELECT id, device_id, category FROM inventory WHERE assigned_user_id = ? AND category = ? AND status = ?';
+  const params = excludeId ? [userId, category, excludeId, 'Assigned'] : [userId, category, 'Assigned'];
+  const conflict = await db.get<{ id: string; device_id: string; category: string }>(query, params);
+  return conflict ?? null;
 }
 
 export async function createTimelineNode(db: ReturnType<typeof getDb>, node: CreateAssetTimelineNodeRequestBody) {
@@ -208,6 +230,14 @@ router.post(
         status = 'Assigned';
         assigned_user_name = assignee.name;
         scope = 'user';
+
+        // One device per category per user
+        const conflict = await checkOneDevicePerCategoryPerUser(db, assigned_user_id, category);
+        if (conflict) {
+          return res.status(409).json({
+            error: `User already has an assigned ${category} (${conflict.device_id}). Each user can only have one device per category.`,
+          });
+        }
       }
 
       await db.run(
@@ -276,7 +306,7 @@ router.post(
       const response: InventoryResponse = {
         id,
         company,
-        entity,
+        entity: entity ?? null,
         category,
         details,
         device_id,
@@ -333,6 +363,14 @@ router.put(
       const assignee = await resolveUserAcrossTables(db, userId);
       if (!assignee) {
         return res.status(400).json({ error: 'User not found or inactive.' });
+      }
+
+      // One device per category per user
+      const conflict = await checkOneDevicePerCategoryPerUser(db, userId, inventory.category, inventoryId);
+      if (conflict) {
+        return res.status(409).json({
+          error: `User already has an assigned ${inventory.category} (${conflict.device_id}). Each user can only have one device per category.`,
+        });
       }
 
       const timestamp = new Date().toISOString();
@@ -415,7 +453,7 @@ router.patch(
       // Handle assignment_scope change
       let assignment_scope = existing.assignment_scope;
       if ('assignment_scope' in patch) {
-        assignment_scope = patch.assignment_scope;
+        assignment_scope = patch.assignment_scope ?? existing.assignment_scope;
         if (assignment_scope === 'entity') {
           assigned_user_id = null;
           assigned_user_name = null;
@@ -440,6 +478,16 @@ router.patch(
       const attachment = patch.attachment !== undefined ? patch.attachment : existing.attachment;
       const location = patch.location !== undefined ? patch.location : existing.location;
       const updated_at = new Date().toISOString();
+
+      // One device per category per user — validate before writing
+      if (assigned_user_id && category) {
+        const patchConflict = await checkOneDevicePerCategoryPerUser(db, assigned_user_id, category, inventoryId);
+        if (patchConflict) {
+          return res.status(409).json({
+            error: `User already has an assigned ${category} (${patchConflict.device_id}). Each user can only have one device per category.`,
+          });
+        }
+      }
 
       await db.run(
         `UPDATE inventory SET
@@ -589,6 +637,16 @@ router.post(
       const inventory = await db.get<DbInventory>('SELECT * FROM inventory WHERE id = ?', [inventoryId]);
       if (!inventory) {
         return res.status(404).json({ error: 'Inventory item not found.' });
+      }
+
+      // One device per category per user — validate rotation target
+      if (to_user_id) {
+        const rotateConflict = await checkOneDevicePerCategoryPerUser(db, to_user_id, inventory.category, inventoryId);
+        if (rotateConflict) {
+          return res.status(409).json({
+            error: `User already has an assigned ${inventory.category} (${rotateConflict.device_id}). Each user can only have one device per category.`,
+          });
+        }
       }
 
       const timestamp = new Date().toISOString();
@@ -741,7 +799,7 @@ router.post(
         'SELECT id FROM asset_timeline_nodes WHERE asset_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1',
         [inventoryId]
       );
-      if (latest.id !== nodeId) {
+      if (!latest || latest.id !== nodeId) {
         // Clean up uploaded file
         try {
           fs.unlinkSync(file.path);
@@ -855,7 +913,7 @@ router.delete(
         'SELECT id FROM asset_timeline_nodes WHERE asset_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1',
         [inventoryId]
       );
-      if (latest.id !== nodeId) {
+      if (!latest || latest.id !== nodeId) {
         return res.status(400).json({ error: 'Images can only be deleted from the most recent node of the timeline.' });
       }
 
