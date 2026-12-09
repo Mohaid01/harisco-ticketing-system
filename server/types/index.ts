@@ -106,7 +106,7 @@ export interface DbActivityLog {
   performedByRole: string;
 }
 
-export type InventoryStatus = 'Stocked' | 'Assigned' | 'Under Repair' | 'Retired' | 'Lost';
+export type InventoryStatus = 'Stocked' | 'Assigned' | 'Under Repair' | 'Retired' | 'Lost' | 'Disposed';
 export type InventoryCategory =
   | 'Laptop'
   | 'Monitor'
