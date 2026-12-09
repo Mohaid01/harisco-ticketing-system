@@ -12,6 +12,7 @@ import type {
   CreateTicketResponse,
   DbActivityLog,
   DbComment,
+  DbInventory,
   DbTicket,
   DeleteTicketResponse,
   TicketResponse,
@@ -27,6 +28,7 @@ import { sendEmail } from '../email.ts';
 import { authenticateToken } from '../middleware/auth.ts';
 import { sseClients } from '../middleware/sse.ts';
 import logger from '../utils/logger.ts';
+import { createTimelineNode } from './inventory.ts';
 
 const router = Router();
 
@@ -55,11 +57,12 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: ApiResponse<Tic
     if (['executive', 'manager', 'it'].includes(userRole || '')) {
       // Do nothing, leaves query as "SELECT * FROM tickets"
     } else if (isDepartmentHead && userDepartment) {
-      ticketsQuery += ' WHERE reporterId IN (SELECT id FROM users WHERE department = ?)';
-      queryParams.push(userDepartment);
-    } else if (userRole === 'employee' && userId) {
-      ticketsQuery += ' WHERE reporterId = ?';
-      queryParams.push(userId);
+      ticketsQuery += ` WHERE reporterId IN (SELECT id FROM users WHERE department = ?)
+        OR id IN (SELECT ticket_id FROM ticket_tagged_users WHERE user_id IN (SELECT id FROM users WHERE department = ?))`;
+      queryParams.push(userDepartment, userDepartment);
+    } else if ((userRole === 'employee' || userRole === 'non_hq_user') && userId) {
+      ticketsQuery += ' WHERE reporterId = ? OR id IN (SELECT ticket_id FROM ticket_tagged_users WHERE user_id = ?)';
+      queryParams.push(userId, userId);
     } else {
       ticketsQuery += ' WHERE 1 = 0';
     }
@@ -89,10 +92,27 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: ApiResponse<Tic
     ].join(' ');
     const logs = await db.all<DbActivityLog[]>(fetchLogsQuery, ticketIds);
 
+    // Fetch tagged users for these tickets
+    const taggedUsersQuery = [
+      'SELECT * FROM ticket_tagged_users',
+      'WHERE ticket_id IN (' + placeholders + ')',
+    ].join(' ');
+    const taggedUsers = await db.all<{ id: number; ticket_id: string; user_id: string; user_name: string; user_username: string | null }[]>(
+      taggedUsersQuery,
+      ticketIds
+    );
+
     const ticketsMap: TicketResponse[] = tickets.map((ticket) => ({
       ...ticket,
       comments: comments.filter((c) => c.ticketId === ticket.id),
       activityLogs: logs.filter((l) => l.ticketId === ticket.id),
+      taggedUsers: taggedUsers.filter((tu) => tu.ticket_id === ticket.id).map((tu) => ({
+        id: tu.id,
+        ticketId: tu.ticket_id,
+        userId: tu.user_id,
+        userName: tu.user_name,
+        userUsername: tu.user_username ?? undefined,
+      })),
     }));
 
     return res.json(ticketsMap);
@@ -106,8 +126,8 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: ApiResponse<Tic
 router.post(
   '/',
   authenticateToken,
-  async (req: ApiAuthRequest<CreateTicketRequestBody>, res: ApiResponse<CreateTicketResponse>) => {
-    const { description, type, justification } = req.body;
+  async (req: ApiAuthRequest<CreateTicketRequestBody & { taggedUserIds?: string[]; assetId?: string | null }>, res: ApiResponse<CreateTicketResponse>) => {
+    const { description, type, justification, taggedUserIds } = req.body;
 
     if (!description || !type || !justification) {
       res.status(400).json({ error: 'Missing required ticket fields.' });
@@ -155,6 +175,19 @@ router.post(
           reporterEmail,
         ]
       );
+
+      // Persist tagged users
+      if (taggedUserIds && taggedUserIds.length > 0) {
+        for (const uid of taggedUserIds) {
+          const user = await db.get<{ id: string; name: string; username: string }>('SELECT id, name, username FROM users WHERE id = ?', [uid]);
+          if (user) {
+            await db.run(
+              `INSERT INTO ticket_tagged_users (ticket_id, user_id, user_name, user_username) VALUES (?, ?, ?, ?)`,
+              [ticketId, uid, user.name, user.username ?? null]
+            );
+          }
+        }
+      }
 
       const logId = `log-${Date.now()}`;
       const activityLog: DbActivityLog = {
@@ -204,8 +237,11 @@ router.post(
         reporterEmail,
         assigneeId: null,
         assigneeName: null,
+        asset_id: null,
+        closure_reason: null,
         comments: [],
         activityLogs: [activityLog],
+        taggedUsers: [],
       };
 
       sseClients.broadcast(
@@ -224,9 +260,9 @@ router.post(
 router.post(
   '/:id/status',
   authenticateToken,
-  async (req: ApiAuthRequest<UpdateTicketStatusRequestBody>, res: ApiResponse<UpdateTicketStatusResponse>) => {
+  async (req: ApiAuthRequest<UpdateTicketStatusRequestBody & { addToAssetTimeline?: boolean; assetId?: string | null; closureReason?: string | null }>, res: ApiResponse<UpdateTicketStatusResponse>) => {
     const ticketId = String(req.params.id);
-    const { status, actionMessage, quotation } = req.body;
+    const { status, actionMessage, quotation, addToAssetTimeline, assetId, closureReason } = req.body;
 
     if (!status || !actionMessage) {
       res.status(400).json({ error: 'Status and actionMessage are required.' });
@@ -244,16 +280,11 @@ router.post(
 
       const timestamp = new Date().toISOString();
 
-      if (quotation !== undefined) {
-        await db.run('UPDATE tickets SET status = ?, updatedAt = ?, quotation = ? WHERE id = ?', [
-          status,
-          timestamp,
-          quotation,
-          ticketId,
-        ]);
-      } else {
-        await db.run('UPDATE tickets SET status = ?, updatedAt = ? WHERE id = ?', [status, timestamp, ticketId]);
-      }
+      // Persist closure_reason, asset_id, and quotation
+      await db.run(
+        'UPDATE tickets SET status = ?, updatedAt = ?, quotation = ? WHERE id = ?',
+        [status, timestamp, quotation !== undefined ? quotation : ticket.quotation, ticketId]
+      );
 
       const logId = `log-${Date.now()}`;
       const newLog: DbActivityLog = {
@@ -306,6 +337,39 @@ router.post(
           } catch (err) {
             logger.error('Failed to query assignee for approval email:', err);
           }
+        }
+      }
+
+      // Asset Timeline: auto-create Repair/Maintenance node on resolve
+      if (status === 'resolved' && addToAssetTimeline === true && assetId) {
+        try {
+          const asset = await db.get<DbInventory>('SELECT * FROM inventory WHERE id = ?', [assetId]);
+          if (!asset) {
+            logger.warn(`Asset ${assetId} not found for timeline linkage on ticket ${ticketId}`);
+          } else {
+            await createTimelineNode(db, {
+              asset_id: assetId,
+              node_type: 'Repair/Maintenance',
+              title: `Repair/Maintenance — ${ticketId}`,
+              notes: closureReason || actionMessage,
+              ticket_id: ticketId,
+              ticket_category: ticket.type,
+              performed_by_id: req.user?.id || 'system',
+              performed_by_name: req.user?.name || 'IT Inventory',
+              created_at: timestamp,
+            });
+
+            // Restore inventory status from 'Under Repair' back to 'Assigned' or 'Stocked'
+            if (asset.status === 'Under Repair') {
+              const restoreStatus = asset.assigned_user_id ? 'Assigned' : 'Stocked';
+              await db.run(
+                'UPDATE inventory SET status = ?, updated_at = ? WHERE id = ?',
+                [restoreStatus, timestamp, assetId]
+              );
+            }
+          }
+        } catch (timelineErr) {
+          logger.error('Failed to create asset timeline node:', timelineErr instanceof Error ? timelineErr.message : String(timelineErr));
         }
       }
 

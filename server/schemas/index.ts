@@ -326,3 +326,37 @@ export const updateInventorySchema = z.object({
   location: z.string().nullable().optional(),
   attachment: z.string().nullable().optional(),
 });
+
+// Ticket creation extensions — tagged users and optional asset linkage
+export const createTicketSchemaWithTagging = createTicketSchema.extend({
+  taggedUserIds: z.array(z.string().min(1, 'User ID is required')).optional(),
+  assetId: z.string().optional().nullable(),
+});
+
+// Ticket closure status — resolved / rejected / no_action_needed
+export const ticketClosureStatusSchema = ticketStatusSchema.extend({
+  addToAssetTimeline: z.boolean().optional(),
+  assetId: z.string().optional().nullable(),
+  closureReason: z.string().optional().nullable(),
+});
+
+// Asset Timeline node creation
+export const assetTimelineNodeSchema = z.object({
+  asset_id: z.string().min(1, 'Asset ID is required'),
+  node_type: z.enum(['Stock', 'Assign', 'Rotate', 'Un-Assign', 'Repair/Maintenance']),
+  title: z.string().min(1, 'Title is required'),
+  notes: z.string().optional().nullable(),
+  from_user_id: z.string().optional().nullable(),
+  from_user_name: z.string().optional().nullable(),
+  from_location: z.string().optional().nullable(),
+  to_user_id: z.string().optional().nullable(),
+  to_user_name: z.string().optional().nullable(),
+  to_entity: z.string().optional().nullable(),
+  to_location: z.string().optional().nullable(),
+  assignment_scope: z.enum(['user', 'entity']).optional().nullable(),
+  ticket_id: z.string().optional().nullable(),
+  ticket_category: z.string().optional().nullable(),
+  performed_by_id: z.string().min(1, 'Performed by ID is required'),
+  performed_by_name: z.string().min(1, 'Performed by name is required'),
+  created_at: z.string().optional(),
+});
