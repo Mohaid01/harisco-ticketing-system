@@ -216,10 +216,7 @@ export const UserMentionTextarea: React.FC<UserMentionTextareaProps> = ({
           </button>
 
           {pickerOpen && (
-            <div
-              className="ticket-mention-dropdown"
-              style={{ minWidth: '17rem', padding: '0.35rem' }}
-            >
+            <div className="ticket-mention-dropdown" style={{ minWidth: '17rem', padding: '0.35rem' }}>
               <input
                 type="text"
                 className="form-input"

@@ -81,10 +81,7 @@ async function resolveUserAcrossTables(db: ReturnType<typeof getDb>, userId: str
   return u;
 }
 
-export async function createTimelineNode(
-  db: ReturnType<typeof getDb>,
-  node: CreateAssetTimelineNodeRequestBody
-) {
+export async function createTimelineNode(db: ReturnType<typeof getDb>, node: CreateAssetTimelineNodeRequestBody) {
   const id = `atl-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
   const createdAt = node.created_at || new Date().toISOString();
 
@@ -554,7 +551,10 @@ router.delete('/:id', authenticateToken, async (req: AuthRequest, res: ApiRespon
 router.post(
   '/:id/rotate',
   authenticateToken,
-  async (req: ApiAuthRequest<CreateAssetTimelineNodeRequestBody>, res: ApiResponse<{ success: boolean; nodeId: string }>) => {
+  async (
+    req: ApiAuthRequest<CreateAssetTimelineNodeRequestBody>,
+    res: ApiResponse<{ success: boolean; nodeId: string }>
+  ) => {
     if (req.user?.role !== 'it') {
       return res.status(403).json({ error: 'Forbidden. Inventory rotation requires IT role.' });
     }
@@ -565,7 +565,20 @@ router.post(
       return res.status(400).json({ error: parsed.error.message || 'Invalid rotate data.' });
     }
 
-    const { node_type, title, from_user_id, from_user_name, from_location, to_user_id, to_user_name, to_entity, to_location, assignment_scope, performed_by_id, performed_by_name } = parsed.data;
+    const {
+      node_type,
+      title,
+      from_user_id,
+      from_user_name,
+      from_location,
+      to_user_id,
+      to_user_name,
+      to_entity,
+      to_location,
+      assignment_scope,
+      performed_by_id,
+      performed_by_name,
+    } = parsed.data;
 
     if (node_type !== 'Rotate') {
       return res.status(400).json({ error: 'Rotate endpoint requires node_type "Rotate".' });
@@ -585,7 +598,15 @@ router.post(
           assigned_user_id = ?, assigned_user_name = ?, entity = ?,
           assignment_scope = ?, location = ?, updated_at = ?
         WHERE id = ?`,
-        [to_user_id ?? null, to_user_name ?? null, to_entity ?? null, assignment_scope ?? null, to_location ?? null, timestamp, inventoryId]
+        [
+          to_user_id ?? null,
+          to_user_name ?? null,
+          to_entity ?? null,
+          assignment_scope ?? null,
+          to_location ?? null,
+          timestamp,
+          inventoryId,
+        ]
       );
 
       const nodeId = await createTimelineNode(db, {
@@ -619,67 +640,65 @@ router.post(
 );
 
 // GET /api/inventory/:id/timeline — get asset timeline nodes with images and linked tickets
-router.get(
-  '/:id/timeline',
-  authenticateToken,
-  async (req: AuthRequest, res: ApiResponse<AssetTimelineResponse>) => {
-    const inventoryId = String(req.params.id);
+router.get('/:id/timeline', authenticateToken, async (req: AuthRequest, res: ApiResponse<AssetTimelineResponse>) => {
+  const inventoryId = String(req.params.id);
 
-    try {
-      const db = getDb();
-      const asset = await db.get<DbInventory>('SELECT * FROM inventory WHERE id = ?', [inventoryId]);
-      if (!asset) {
-        return res.status(404).json({ error: 'Inventory item not found.' });
-      }
+  try {
+    const db = getDb();
+    const asset = await db.get<DbInventory>('SELECT * FROM inventory WHERE id = ?', [inventoryId]);
+    if (!asset) {
+      return res.status(404).json({ error: 'Inventory item not found.' });
+    }
 
-      const nodes = await db.all<DbAssetTimelineNode[]>(
-        'SELECT * FROM asset_timeline_nodes WHERE asset_id = ? ORDER BY created_at DESC, rowid DESC',
-        [inventoryId]
+    const nodes = await db.all<DbAssetTimelineNode[]>(
+      'SELECT * FROM asset_timeline_nodes WHERE asset_id = ? ORDER BY created_at DESC, rowid DESC',
+      [inventoryId]
+    );
+
+    const nodeIds = nodes.map((n) => n.id);
+    let imagesMap: Record<string, DbAssetTimelineImage[]> = {};
+    if (nodeIds.length > 0) {
+      const placeholders = nodeIds.map(() => '?').join(',');
+      const images = await db.all<DbAssetTimelineImage[]>(
+        `SELECT * FROM asset_timeline_images WHERE node_id IN (${placeholders}) ORDER BY uploaded_at ASC`,
+        nodeIds
       );
-
-      const nodeIds = nodes.map((n) => n.id);
-      let imagesMap: Record<string, DbAssetTimelineImage[]> = {};
-      if (nodeIds.length > 0) {
-        const placeholders = nodeIds.map(() => '?').join(',');
-        const images = await db.all<DbAssetTimelineImage[]>(
-          `SELECT * FROM asset_timeline_images WHERE node_id IN (${placeholders}) ORDER BY uploaded_at ASC`,
-          nodeIds
-        );
-        imagesMap = images.reduce((acc, img) => {
+      imagesMap = images.reduce(
+        (acc, img) => {
           if (!acc[img.node_id]) acc[img.node_id] = [];
           acc[img.node_id].push(img);
           return acc;
-        }, {} as Record<string, DbAssetTimelineImage[]>);
-      }
-
-      // Mark latest node
-      const nodesWithImages = nodes.map((node, index) => ({
-        ...node,
-        isLatest: index === 0,
-        images: (imagesMap[node.id] || []).map((img) => ({
-          ...img,
-          file_url: `/api/inventory/timeline-images/${img.id}`,
-        })),
-      }));
-
-      const linkedTickets = await db.all<DbTicket[]>(
-        'SELECT * FROM tickets WHERE asset_id = ? ORDER BY updatedAt DESC',
-        [inventoryId]
+        },
+        {} as Record<string, DbAssetTimelineImage[]>
       );
-
-      const response: AssetTimelineResponse = {
-        asset,
-        nodes: nodesWithImages as AssetTimelineNodeResponse[],
-        linkedTickets: linkedTickets as TicketResponse[],
-      };
-
-      return res.json(response);
-    } catch (error) {
-      logger.error('Failed to fetch asset timeline:', error);
-      return res.status(500).json({ error: 'Failed to retrieve asset timeline.' });
     }
+
+    // Mark latest node
+    const nodesWithImages = nodes.map((node, index) => ({
+      ...node,
+      isLatest: index === 0,
+      images: (imagesMap[node.id] || []).map((img) => ({
+        ...img,
+        file_url: `/api/inventory/timeline-images/${img.id}`,
+      })),
+    }));
+
+    const linkedTickets = await db.all<DbTicket[]>('SELECT * FROM tickets WHERE asset_id = ? ORDER BY updatedAt DESC', [
+      inventoryId,
+    ]);
+
+    const response: AssetTimelineResponse = {
+      asset,
+      nodes: nodesWithImages as AssetTimelineNodeResponse[],
+      linkedTickets: linkedTickets as TicketResponse[],
+    };
+
+    return res.json(response);
+  } catch (error) {
+    logger.error('Failed to fetch asset timeline:', error);
+    return res.status(500).json({ error: 'Failed to retrieve asset timeline.' });
   }
-);
+});
 
 // POST /api/inventory/:id/timeline/:nodeId/images — upload image to most recent node (IT only)
 router.post(
@@ -703,13 +722,17 @@ router.post(
       const db = getDb();
 
       // Verify the node exists and belongs to this asset
-      const node = await db.get<DbAssetTimelineNode>('SELECT * FROM asset_timeline_nodes WHERE id = ? AND asset_id = ?', [
-        nodeId,
-        inventoryId,
-      ]);
+      const node = await db.get<DbAssetTimelineNode>(
+        'SELECT * FROM asset_timeline_nodes WHERE id = ? AND asset_id = ?',
+        [nodeId, inventoryId]
+      );
       if (!node) {
         // Clean up uploaded file
-        try { fs.unlinkSync(file.path); } catch { /* best-effort cleanup */ }
+        try {
+          fs.unlinkSync(file.path);
+        } catch {
+          /* best-effort cleanup */
+        }
         return res.status(404).json({ error: 'Timeline node not found.' });
       }
 
@@ -720,8 +743,14 @@ router.post(
       );
       if (latest.id !== nodeId) {
         // Clean up uploaded file
-        try { fs.unlinkSync(file.path); } catch { /* best-effort cleanup */ }
-        return res.status(400).json({ error: 'Pictures can only be uploaded to the most recent node of the timeline.' });
+        try {
+          fs.unlinkSync(file.path);
+        } catch {
+          /* best-effort cleanup */
+        }
+        return res
+          .status(400)
+          .json({ error: 'Pictures can only be uploaded to the most recent node of the timeline.' });
       }
 
       const timestamp = new Date().toISOString();
@@ -763,7 +792,11 @@ router.post(
       return res.status(201).json(response);
     } catch (error) {
       // Clean up uploaded file on error
-      try { if (file) fs.unlinkSync(file.path); } catch { /* best-effort cleanup */ }
+      try {
+        if (file) fs.unlinkSync(file.path);
+      } catch {
+        /* best-effort cleanup */
+      }
       logger.error('Failed to upload timeline image:', error);
       return res.status(500).json({ error: 'Failed to upload timeline image.' });
     }
@@ -771,34 +804,27 @@ router.post(
 );
 
 // GET /api/inventory/timeline-images/:imageId — serve image file
-router.get(
-  '/timeline-images/:imageId',
-  authenticateToken,
-  async (req: AuthRequest, res) => {
-    const imageId = String(req.params.imageId);
+router.get('/timeline-images/:imageId', authenticateToken, async (req: AuthRequest, res) => {
+  const imageId = String(req.params.imageId);
 
-    try {
-      const db = getDb();
-      const image = await db.get<DbAssetTimelineImage>(
-        'SELECT * FROM asset_timeline_images WHERE id = ?',
-        [imageId]
-      );
-      if (!image) {
-        return res.status(404).json({ error: 'Image not found.' });
-      }
-
-      const filePath = path.resolve(process.cwd(), image.file_path);
-      if (!fs.existsSync(filePath)) {
-        return res.status(404).json({ error: 'Image file not found on server.' });
-      }
-
-      res.sendFile(filePath);
-    } catch (error) {
-      logger.error('Failed to serve timeline image:', error);
-      return res.status(500).json({ error: 'Failed to retrieve timeline image.' });
+  try {
+    const db = getDb();
+    const image = await db.get<DbAssetTimelineImage>('SELECT * FROM asset_timeline_images WHERE id = ?', [imageId]);
+    if (!image) {
+      return res.status(404).json({ error: 'Image not found.' });
     }
+
+    const filePath = path.resolve(process.cwd(), image.file_path);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ error: 'Image file not found on server.' });
+    }
+
+    res.sendFile(filePath);
+  } catch (error) {
+    logger.error('Failed to serve timeline image:', error);
+    return res.status(500).json({ error: 'Failed to retrieve timeline image.' });
   }
-);
+});
 
 // DELETE /api/inventory/:id/timeline/:nodeId/images/:imageId — delete image (IT only, most recent node only)
 router.delete(
@@ -817,10 +843,10 @@ router.delete(
       const db = getDb();
 
       // Verify node belongs to asset and is the most recent
-      const node = await db.get<DbAssetTimelineNode>('SELECT * FROM asset_timeline_nodes WHERE id = ? AND asset_id = ?', [
-        nodeId,
-        inventoryId,
-      ]);
+      const node = await db.get<DbAssetTimelineNode>(
+        'SELECT * FROM asset_timeline_nodes WHERE id = ? AND asset_id = ?',
+        [nodeId, inventoryId]
+      );
       if (!node) {
         return res.status(404).json({ error: 'Timeline node not found.' });
       }
@@ -833,10 +859,10 @@ router.delete(
         return res.status(400).json({ error: 'Images can only be deleted from the most recent node of the timeline.' });
       }
 
-      const image = await db.get<DbAssetTimelineImage>('SELECT * FROM asset_timeline_images WHERE id = ? AND node_id = ?', [
-        imageId,
-        nodeId,
-      ]);
+      const image = await db.get<DbAssetTimelineImage>(
+        'SELECT * FROM asset_timeline_images WHERE id = ? AND node_id = ?',
+        [imageId, nodeId]
+      );
       if (!image) {
         return res.status(404).json({ error: 'Image not found.' });
       }
@@ -847,7 +873,9 @@ router.delete(
       try {
         const filePath = path.resolve(process.cwd(), image.file_path);
         if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-      } catch { /* best-effort cleanup */ }
+      } catch {
+        /* best-effort cleanup */
+      }
 
       return res.json({ success: true });
     } catch (error) {

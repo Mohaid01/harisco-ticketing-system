@@ -93,26 +93,26 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: ApiResponse<Tic
     const logs = await db.all<DbActivityLog[]>(fetchLogsQuery, ticketIds);
 
     // Fetch tagged users for these tickets
-    const taggedUsersQuery = [
-      'SELECT * FROM ticket_tagged_users',
-      'WHERE ticket_id IN (' + placeholders + ')',
-    ].join(' ');
-    const taggedUsers = await db.all<{ id: number; ticket_id: string; user_id: string; user_name: string; user_username: string | null }[]>(
-      taggedUsersQuery,
-      ticketIds
+    const taggedUsersQuery = ['SELECT * FROM ticket_tagged_users', 'WHERE ticket_id IN (' + placeholders + ')'].join(
+      ' '
     );
+    const taggedUsers = await db.all<
+      { id: number; ticket_id: string; user_id: string; user_name: string; user_username: string | null }[]
+    >(taggedUsersQuery, ticketIds);
 
     const ticketsMap: TicketResponse[] = tickets.map((ticket) => ({
       ...ticket,
       comments: comments.filter((c) => c.ticketId === ticket.id),
       activityLogs: logs.filter((l) => l.ticketId === ticket.id),
-      taggedUsers: taggedUsers.filter((tu) => tu.ticket_id === ticket.id).map((tu) => ({
-        id: tu.id,
-        ticketId: tu.ticket_id,
-        userId: tu.user_id,
-        userName: tu.user_name,
-        userUsername: tu.user_username ?? undefined,
-      })),
+      taggedUsers: taggedUsers
+        .filter((tu) => tu.ticket_id === ticket.id)
+        .map((tu) => ({
+          id: tu.id,
+          ticketId: tu.ticket_id,
+          userId: tu.user_id,
+          userName: tu.user_name,
+          userUsername: tu.user_username ?? undefined,
+        })),
     }));
 
     return res.json(ticketsMap);
@@ -126,7 +126,10 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: ApiResponse<Tic
 router.post(
   '/',
   authenticateToken,
-  async (req: ApiAuthRequest<CreateTicketRequestBody & { taggedUserIds?: string[]; assetId?: string | null }>, res: ApiResponse<CreateTicketResponse>) => {
+  async (
+    req: ApiAuthRequest<CreateTicketRequestBody & { taggedUserIds?: string[]; assetId?: string | null }>,
+    res: ApiResponse<CreateTicketResponse>
+  ) => {
     const { description, type, justification, taggedUserIds } = req.body;
 
     if (!description || !type || !justification) {
@@ -179,7 +182,10 @@ router.post(
       // Persist tagged users
       if (taggedUserIds && taggedUserIds.length > 0) {
         for (const uid of taggedUserIds) {
-          const user = await db.get<{ id: string; name: string; username: string }>('SELECT id, name, username FROM users WHERE id = ?', [uid]);
+          const user = await db.get<{ id: string; name: string; username: string }>(
+            'SELECT id, name, username FROM users WHERE id = ?',
+            [uid]
+          );
           if (user) {
             await db.run(
               `INSERT INTO ticket_tagged_users (ticket_id, user_id, user_name, user_username) VALUES (?, ?, ?, ?)`,
@@ -260,7 +266,16 @@ router.post(
 router.post(
   '/:id/status',
   authenticateToken,
-  async (req: ApiAuthRequest<UpdateTicketStatusRequestBody & { addToAssetTimeline?: boolean; assetId?: string | null; closureReason?: string | null }>, res: ApiResponse<UpdateTicketStatusResponse>) => {
+  async (
+    req: ApiAuthRequest<
+      UpdateTicketStatusRequestBody & {
+        addToAssetTimeline?: boolean;
+        assetId?: string | null;
+        closureReason?: string | null;
+      }
+    >,
+    res: ApiResponse<UpdateTicketStatusResponse>
+  ) => {
     const ticketId = String(req.params.id);
     const { status, actionMessage, quotation, addToAssetTimeline, assetId, closureReason } = req.body;
 
@@ -281,10 +296,12 @@ router.post(
       const timestamp = new Date().toISOString();
 
       // Persist closure_reason, asset_id, and quotation
-      await db.run(
-        'UPDATE tickets SET status = ?, updatedAt = ?, quotation = ? WHERE id = ?',
-        [status, timestamp, quotation !== undefined ? quotation : ticket.quotation, ticketId]
-      );
+      await db.run('UPDATE tickets SET status = ?, updatedAt = ?, quotation = ? WHERE id = ?', [
+        status,
+        timestamp,
+        quotation !== undefined ? quotation : ticket.quotation,
+        ticketId,
+      ]);
 
       const logId = `log-${Date.now()}`;
       const newLog: DbActivityLog = {
@@ -362,14 +379,18 @@ router.post(
             // Restore inventory status from 'Under Repair' back to 'Assigned' or 'Stocked'
             if (asset.status === 'Under Repair') {
               const restoreStatus = asset.assigned_user_id ? 'Assigned' : 'Stocked';
-              await db.run(
-                'UPDATE inventory SET status = ?, updated_at = ? WHERE id = ?',
-                [restoreStatus, timestamp, assetId]
-              );
+              await db.run('UPDATE inventory SET status = ?, updated_at = ? WHERE id = ?', [
+                restoreStatus,
+                timestamp,
+                assetId,
+              ]);
             }
           }
         } catch (timelineErr) {
-          logger.error('Failed to create asset timeline node:', timelineErr instanceof Error ? timelineErr.message : String(timelineErr));
+          logger.error(
+            'Failed to create asset timeline node:',
+            timelineErr instanceof Error ? timelineErr.message : String(timelineErr)
+          );
         }
       }
 

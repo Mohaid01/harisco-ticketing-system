@@ -851,7 +851,17 @@ function App() {
       .join(' ');
     const adjustedTabName = activeTab === 'noticeboard' ? 'Dashboard' : tabName;
     document.title = `${adjustedTabName} | ${APP_TITLE}`;
-  }, [activeTab, selectedTicketId, selectedAdminTicketId, selectedHSETicketId, selectedAssetId, tickets, adminTickets, hseTickets, inventory]);
+  }, [
+    activeTab,
+    selectedTicketId,
+    selectedAdminTicketId,
+    selectedHSETicketId,
+    selectedAssetId,
+    tickets,
+    adminTickets,
+    hseTickets,
+    inventory,
+  ]);
 
   // Find active ticket if viewing details
   // Find active ticket or asset if viewing details
@@ -1106,8 +1116,7 @@ function App() {
       return;
     }
 
-    const isClosureModalConfirmed =
-      status === 'resolved' || status === 'rejected' || status === 'no_action_needed';
+    const isClosureModalConfirmed = status === 'resolved' || status === 'rejected' || status === 'no_action_needed';
     if (!isClosureModalConfirmed) {
       const confirmMessage = ['Update ticket ', ticketId, ' status to ', STATUS_LABELS[status], '?'].join('');
       if (!window.confirm(confirmMessage)) {
@@ -1147,7 +1156,6 @@ function App() {
       };
 
       const targetTicket = tickets.find((t) => t.id === ticketId);
-
 
       setTickets((prevTickets) =>
         prevTickets.map((t) => {
@@ -1932,12 +1940,12 @@ function App() {
         prevUsers.map((u) =>
           u.id === userId
             ? {
-              ...u,
-              is_active: 0,
-              offboarded_at: offboardDate,
-              offboarded_by: currentUser.id,
-              offboard_reason: reason,
-            }
+                ...u,
+                is_active: 0,
+                offboarded_at: offboardDate,
+                offboarded_by: currentUser.id,
+                offboard_reason: reason,
+              }
             : u
         )
       );
@@ -1983,16 +1991,16 @@ function App() {
         prevUsers.map((u) =>
           u.id === userId
             ? {
-              ...u,
-              name: updatedUser.name,
-              email: updatedUser.email,
-              department: updatedUser.department,
-              designation: updatedUser.designation,
-              avatar: updatedUser.avatar,
-              role: updatedUser.role,
-              isDepartmentHead: updatedUser.isDepartmentHead,
-              loginEnabled: updatedUser.loginEnabled,
-            }
+                ...u,
+                name: updatedUser.name,
+                email: updatedUser.email,
+                department: updatedUser.department,
+                designation: updatedUser.designation,
+                avatar: updatedUser.avatar,
+                role: updatedUser.role,
+                isDepartmentHead: updatedUser.isDepartmentHead,
+                loginEnabled: updatedUser.loginEnabled,
+              }
             : u
         )
       );
@@ -2087,12 +2095,12 @@ function App() {
         prevUsers.map((u) =>
           u.id === userId
             ? {
-              ...u,
-              is_active: 0,
-              offboarded_at: offboardDate,
-              offboarded_by: currentUser.id,
-              offboard_reason: reason,
-            }
+                ...u,
+                is_active: 0,
+                offboarded_at: offboardDate,
+                offboarded_by: currentUser.id,
+                offboard_reason: reason,
+              }
             : u
         )
       );
@@ -2137,16 +2145,16 @@ function App() {
         prevUsers.map((u) =>
           u.id === userId
             ? {
-              ...u,
-              name: updatedUser.name,
-              email: updatedUser.email,
-              department: updatedUser.department,
-              designation: updatedUser.designation,
-              avatar: updatedUser.avatar,
-              isDepartmentHead: updatedUser.isDepartmentHead,
-              loginEnabled: updatedUser.loginEnabled,
-              defaultShift: updatedUser.defaultShift,
-            }
+                ...u,
+                name: updatedUser.name,
+                email: updatedUser.email,
+                department: updatedUser.department,
+                designation: updatedUser.designation,
+                avatar: updatedUser.avatar,
+                isDepartmentHead: updatedUser.isDepartmentHead,
+                loginEnabled: updatedUser.loginEnabled,
+                defaultShift: updatedUser.defaultShift,
+              }
             : u
         )
       );
@@ -2235,9 +2243,9 @@ function App() {
         prevUsers.map((u) =>
           u.id === userId
             ? {
-              ...u,
-              username: updatedUser.username,
-            }
+                ...u,
+                username: updatedUser.username,
+              }
             : u
         )
       );
@@ -2334,12 +2342,12 @@ function App() {
         prevUsers.map((u) =>
           u.id === userId
             ? {
-              ...u,
-              is_active: 0,
-              offboarded_at: offboardDate,
-              offboarded_by: currentUser.id,
-              offboard_reason: reason,
-            }
+                ...u,
+                is_active: 0,
+                offboarded_at: offboardDate,
+                offboarded_by: currentUser.id,
+                offboard_reason: reason,
+              }
             : u
         )
       );
@@ -2382,14 +2390,14 @@ function App() {
         prevUsers.map((u) =>
           u.id === userId
             ? {
-              ...u,
-              name: updatedUser.name,
-              email: updatedUser.email,
-              department: updatedUser.department,
-              designation: updatedUser.designation,
-              avatar: updatedUser.avatar,
-              ...(updatedUser.is_active !== undefined && { is_active: updatedUser.is_active }),
-            }
+                ...u,
+                name: updatedUser.name,
+                email: updatedUser.email,
+                department: updatedUser.department,
+                designation: updatedUser.designation,
+                avatar: updatedUser.avatar,
+                ...(updatedUser.is_active !== undefined && { is_active: updatedUser.is_active }),
+              }
             : u
         )
       );
@@ -2489,12 +2497,12 @@ function App() {
         prevUsers.map((u) =>
           u.id === userId
             ? {
-              ...u,
-              is_active: 0,
-              offboarded_at: offboardDate,
-              offboarded_by: currentUser.id,
-              offboard_reason: reason,
-            }
+                ...u,
+                is_active: 0,
+                offboarded_at: offboardDate,
+                offboarded_by: currentUser.id,
+                offboard_reason: reason,
+              }
             : u
         )
       );
@@ -2540,16 +2548,16 @@ function App() {
         prevUsers.map((u) =>
           u.id === userId
             ? {
-              ...u,
-              name: updatedUser.name,
-              email: updatedUser.email,
-              department: updatedUser.department,
-              designation: updatedUser.designation,
-              avatar: updatedUser.avatar,
-              isDepartmentHead: updatedUser.isDepartmentHead,
-              loginEnabled: updatedUser.loginEnabled,
-              ...(updatedUser.is_active !== undefined && { is_active: updatedUser.is_active }),
-            }
+                ...u,
+                name: updatedUser.name,
+                email: updatedUser.email,
+                department: updatedUser.department,
+                designation: updatedUser.designation,
+                avatar: updatedUser.avatar,
+                isDepartmentHead: updatedUser.isDepartmentHead,
+                loginEnabled: updatedUser.loginEnabled,
+                ...(updatedUser.is_active !== undefined && { is_active: updatedUser.is_active }),
+              }
             : u
         )
       );
@@ -2812,9 +2820,7 @@ function App() {
     const newTargetName =
       assignmentScope === 'entity'
         ? `${location || 'Entity Pool'}${entity ? ` (${entity})` : ''}`
-        : updatedInventory.assigned_user_name ||
-        allAssignableUsers.find((u) => u.id === userId)?.name ||
-        'User';
+        : updatedInventory.assigned_user_name || allAssignableUsers.find((u) => u.id === userId)?.name || 'User';
 
     appendLocalTimelineNode(id, {
       id: `atl-${isRotate ? 'rotate' : 'assign'}-${Date.now()}`,
@@ -2921,9 +2927,7 @@ function App() {
       setAssetTimelines((prev) => ({
         ...prev,
         [assetId]: (prev[assetId] || []).map((node) =>
-          node.id === nodeId
-            ? { ...node, images: (node.images || []).filter((img) => img.id !== imageId) }
-            : node
+          node.id === nodeId ? { ...node, images: (node.images || []).filter((img) => img.id !== imageId) } : node
         ),
       }));
     } catch (err) {

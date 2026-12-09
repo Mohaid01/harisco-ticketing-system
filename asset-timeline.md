@@ -12,8 +12,9 @@
 This document defines the complete implementation plan for the **Asset Timeline** lifecycle tracking system and its accompanying ticketing enhancements, maintaining full UI/UX consistency with the existing ticketing system (`Plus Jakarta Sans` / `JetBrains Mono`, corporate dark theme `#080d1a` / `#0f182e` / `#1b2640`, and `#0e529b` primary accent).
 
 ### Confirmed Design Decisions
+
 1. **Asset Timeline UI Location**: Clicking an asset row in `InventoryTab` opens a dedicated **full-page 2-column Asset Details & Timeline view** (`/inventory/:id`), mirroring `TicketDetails` (`.details-layout`, circular Back button, left column details + timeline, right column actions + linked tickets).
-2. **Ticket-to-Asset Resolution Prompt**: When an IT engineer clicks **Mark as Resolved** on any ticket, the UI prompts: *"Does this ticket need to be added to an Asset Timeline?"*
+2. **Ticket-to-Asset Resolution Prompt**: When an IT engineer clicks **Mark as Resolved** on any ticket, the UI prompts: _"Does this ticket need to be added to an Asset Timeline?"_
    - **Yes — Add to Asset Timeline**: IT selects/confirms the target Asset (`device_id`) and resolves; the backend atomically creates a `Repair/Maintenance` node on that asset's timeline recording the **ticket category** (`ticket.type`) and `ticket.id`.
    - **No — Resolve Only**: The ticket is marked `resolved` without creating an asset timeline node.
 3. **Legacy `'closed'` Tickets**: No SQLite data migration of historical `'closed'` rows is needed. `'closed'` remains valid in the `tickets.status` `CHECK` constraint and renders as **Resolved** (green) in the UI; new resolutions write `'resolved'`.
@@ -48,7 +49,9 @@ flowchart LR
 ## 3. Database Schema & Migrations (`server/db.ts`)
 
 ### 3.1 `asset_timeline_nodes` Table
+
 Tracks every lifecycle state transition for an IT device:
+
 - `id TEXT PRIMARY KEY` (e.g., `atl-<timestamp>-<random>`)
 - `asset_id TEXT NOT NULL` (references `inventory(id) ON DELETE CASCADE`)
 - `node_type TEXT NOT NULL CHECK(node_type IN ('Stock', 'Assign', 'Rotate', 'Un-Assign', 'Repair/Maintenance'))`
@@ -64,7 +67,9 @@ Tracks every lifecycle state transition for an IT device:
 - Index: `CREATE INDEX IF NOT EXISTS idx_asset_timeline_asset_created ON asset_timeline_nodes(asset_id, created_at DESC)`
 
 ### 3.2 `asset_timeline_images` Table
+
 Stores metadata for pictures uploaded to timeline nodes (files stored on disk via `multer` under `uploads/asset-timeline/`, matching `server/routes/document-generator.ts`):
+
 - `id TEXT PRIMARY KEY`
 - `node_id TEXT NOT NULL` (references `asset_timeline_nodes(id) ON DELETE CASCADE`)
 - `asset_id TEXT NOT NULL`
@@ -78,11 +83,14 @@ Stores metadata for pictures uploaded to timeline nodes (files stored on disk vi
 - Index: `CREATE INDEX IF NOT EXISTS idx_asset_timeline_images_node ON asset_timeline_images(node_id)`
 
 ### 3.3 Startup Backfill for Existing Inventory
+
 On `initDb()`, for any existing `inventory` record that has no rows in `asset_timeline_nodes`:
+
 - Insert an initial `Stock` node using `created_at`.
 - If the asset is currently `Assigned` (or `assignment_scope = 'entity'`), also insert an `Assign` node using `updated_at`.
 
 ### 3.4 `tickets` & `ticket_tagged_users` Schema Updates
+
 1. **Update `tickets.status` CHECK constraint** (self-healing table rebuild in `db.ts` if `'rejected'` or `'no_action_needed'` is missing, preserving all existing rows including `'closed'` without altering their values):
    `status TEXT CHECK(status IN ('open', 'awaiting_it_approval', 'awaiting_manager_approval', 'awaiting_handover', 'resolved', 'rejected', 'no_action_needed', 'closed')) NOT NULL`
 2. **Add columns to `tickets`** (via safe `ALTER TABLE` migrations):
@@ -102,6 +110,7 @@ On `initDb()`, for any existing `inventory` record that has no rows in `asset_ti
 ## 4. Backend API & Business Logic
 
 ### 4.1 Inventory & Timeline Endpoints (`server/routes/inventory.ts`)
+
 - **`POST /api/inventory` (Register Asset)**:
   - Creates a `Stock` timeline node automatically.
   - If registered with an immediate assignee (`user` or `entity` + `location`), immediately appends an `Assign` timeline node.
@@ -122,6 +131,7 @@ On `initDb()`, for any existing `inventory` record that has no rows in `asset_ti
   - IT role only; permitted only while `nodeId` is still the most recent node.
 
 ### 4.2 Ticket Endpoints (`server/routes/tickets.ts`)
+
 - **`POST /api/tickets` & `PUT /api/tickets/:id`**:
   - Accept optional `taggedUserIds?: string[]` and `assetId?: string | null`.
   - Resolve and persist tagged users in `ticket_tagged_users` and `asset_id` on `tickets`.
@@ -148,6 +158,7 @@ On `initDb()`, for any existing `inventory` record that has no rows in `asset_ti
 ## 5. Frontend Design & Components (UI/UX Consistency)
 
 ### 5.1 Shared Types, Constants & CSS (`src/types.ts`, `src/constants.ts`, `src/index.css`)
+
 - **Ticket Statuses**:
   - `resolved` (and legacy `closed`): Label `'Resolved'`, Green `#10b981`, bg `rgba(16, 185, 129, 0.12)`, border `rgba(16, 185, 129, 0.35)`
   - `rejected`: Label `'Rejected'`, Red `#ef4444`, bg `rgba(239, 68, 68, 0.12)`, border `rgba(239, 68, 68, 0.35)`
@@ -164,6 +175,7 @@ On `initDb()`, for any existing `inventory` record that has no rows in `asset_ti
     - `Repair/Maintenance`: Amber (`#f59e0b`, `rgba(245, 158, 11, 0.12)`) + Green `Resolved` / Ticket Category badge (`badge-type`) + clickable `JetBrains Mono` Ticket ID (`HCIT-TCK-X`).
 
 ### 5.2 Full-Page Asset Details & Timeline (`src/components/AssetDetails.tsx` + `src/App.tsx`)
+
 - Routed at `/inventory/:id` when clicking a row in `InventoryTab` (replaces opening `InventoryDetailsModal` for row clicks).
 - Uses the exact `.details-layout` 2-column grid and circular Back button header from `TicketDetails.tsx`:
   - **Left Column**:
@@ -182,12 +194,14 @@ On `initDb()`, for any existing `inventory` record that has no rows in `asset_ti
     2. **Metadata & Linked Tickets Panel**: Created/Updated dates and quick links to all resolved repair/maintenance tickets for this asset.
 
 ### 5.3 Inventory Table & Modals (`src/tabs/Inventory/index.tsx`, `AssignInventoryModal.tsx`)
+
 - Update `InventoryTab` actions column:
   - Add a **Rotate** button (`RefreshCw` / `Repeat` icon) on `Assigned` rows for IT alongside **Un-Assign**.
 - Extend `AssignInventoryModal`:
-  - Support `mode: 'assign' | 'rotate'`, showing *"Current Assignee: <name>"* banner in Rotate mode and calling `POST /api/inventory/:id/rotate`.
+  - Support `mode: 'assign' | 'rotate'`, showing _"Current Assignee: <name>"_ banner in Rotate mode and calling `POST /api/inventory/:id/rotate`.
 
 ### 5.4 Ticket Creation, User Tagging & Closure Flow
+
 1. **`NewTicketModal.tsx` & `TicketDetails.tsx` (User Tagging in Ticket Content)**:
    - Add `@mention` autocomplete dropdown inside the Description `<textarea>`: typing `@` filters active users (Department Heads see their department members; IT/Managers/Executives see all active users).
    - Add a **"Tag Users (On Behalf Of)"** multi-select chip picker so Department Heads can tag department members without needing to type `@` manually.
@@ -198,7 +212,7 @@ On `initDb()`, for any existing `inventory` record that has no rows in `asset_ti
 2. **Closure Actions & Resolution Prompt (`TicketDetails.tsx` & `TicketList.tsx`)**:
    - In `TicketDetails.tsx` Approval Decisions panel (when IT can close):
      - **Mark as Resolved** (Green): Opens an inline/modal resolution prompt asking:
-       1. *"Add this ticket to an Asset Timeline?"* (`Yes` / `No`)
+       1. _"Add this ticket to an Asset Timeline?"_ (`Yes` / `No`)
        2. If `Yes`: Select/confirm Asset (`device_id`, pre-filled if `ticket.assetId` was already selected) + optional resolution note.
      - **Reject** (Red): Prompts for rejection reason and updates status to `rejected`.
      - **No Action Needed** (Yellow): Prompts for note and updates status to `no_action_needed`.
@@ -211,15 +225,15 @@ On `initDb()`, for any existing `inventory` record that has no rows in `asset_ti
 
 ## 6. Files to Modify / Create
 
-| Layer | File | Summary of Changes |
-|---|---|---|
-| DB | `server/db.ts` | Add `asset_timeline_nodes`, `asset_timeline_images`, `ticket_tagged_users`; add `asset_id` & `closure_reason` to `tickets`; update `tickets.status` CHECK constraint; backfill initial asset timeline nodes. |
-| Backend Types & Validation | `server/types/index.ts`, `server/schemas/index.ts` | Add timeline node/image types, ticket tagging & asset-linkage types, closure statuses (`resolved`, `rejected`, `no_action_needed`). |
-| Backend Routes | `server/routes/inventory.ts` | Auto-create `Stock`/`Assign`/`Un-Assign` nodes; add `POST /:id/rotate`, `GET /:id/timeline`, `POST/DELETE /:id/timeline/:nodeId/images`, `GET /timeline-images/:imageId`. |
-| Backend Routes | `server/routes/tickets.ts` | Persist `taggedUserIds` & `assetId`; update `GET /api/tickets` visibility for tagged users; handle `resolved` + `addToAssetTimeline` auto-node creation, `rejected`, and `no_action_needed`. |
-| Frontend Types & Styles | `src/types.ts`, `src/constants.ts`, `src/index.css`, `src/tabs/Inventory/Inventory.css` | Add new statuses/colors, asset timeline types/colors, mention pill styles, timeline image grid styles. |
-| Frontend Assets | `src/components/AssetDetails.tsx` *(New)*, `src/tabs/Inventory/index.tsx`, `src/components/Modals/AssignInventoryModal.tsx`, `src/App.tsx` | Add `/inventory/:id` route & full-page Asset Timeline view with most-recent-node photo upload; add Rotate workflow. |
-| Frontend Tickets | `src/components/Modals/NewTicketModal.tsx`, `src/components/TicketDetails.tsx`, `src/components/TicketList.tsx`, `src/App.tsx` | Add `@mention` user tagging & asset picker, ticket closure buttons (`Resolved` / `Rejected` / `No Action Needed`), and resolve-time Asset Timeline prompt modal. |
+| Layer                      | File                                                                                                                                       | Summary of Changes                                                                                                                                                                                           |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| DB                         | `server/db.ts`                                                                                                                             | Add `asset_timeline_nodes`, `asset_timeline_images`, `ticket_tagged_users`; add `asset_id` & `closure_reason` to `tickets`; update `tickets.status` CHECK constraint; backfill initial asset timeline nodes. |
+| Backend Types & Validation | `server/types/index.ts`, `server/schemas/index.ts`                                                                                         | Add timeline node/image types, ticket tagging & asset-linkage types, closure statuses (`resolved`, `rejected`, `no_action_needed`).                                                                          |
+| Backend Routes             | `server/routes/inventory.ts`                                                                                                               | Auto-create `Stock`/`Assign`/`Un-Assign` nodes; add `POST /:id/rotate`, `GET /:id/timeline`, `POST/DELETE /:id/timeline/:nodeId/images`, `GET /timeline-images/:imageId`.                                    |
+| Backend Routes             | `server/routes/tickets.ts`                                                                                                                 | Persist `taggedUserIds` & `assetId`; update `GET /api/tickets` visibility for tagged users; handle `resolved` + `addToAssetTimeline` auto-node creation, `rejected`, and `no_action_needed`.                 |
+| Frontend Types & Styles    | `src/types.ts`, `src/constants.ts`, `src/index.css`, `src/tabs/Inventory/Inventory.css`                                                    | Add new statuses/colors, asset timeline types/colors, mention pill styles, timeline image grid styles.                                                                                                       |
+| Frontend Assets            | `src/components/AssetDetails.tsx` _(New)_, `src/tabs/Inventory/index.tsx`, `src/components/Modals/AssignInventoryModal.tsx`, `src/App.tsx` | Add `/inventory/:id` route & full-page Asset Timeline view with most-recent-node photo upload; add Rotate workflow.                                                                                          |
+| Frontend Tickets           | `src/components/Modals/NewTicketModal.tsx`, `src/components/TicketDetails.tsx`, `src/components/TicketList.tsx`, `src/App.tsx`             | Add `@mention` user tagging & asset picker, ticket closure buttons (`Resolved` / `Rejected` / `No Action Needed`), and resolve-time Asset Timeline prompt modal.                                             |
 
 ---
 

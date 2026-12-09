@@ -88,7 +88,9 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
 
   // Resolve / Closure Prompt modal state
   const [resolveModalOpen, setResolveModalOpen] = useState(false);
-  const [addToTimeline, setAddToTimeline] = useState<boolean>(!!ticket.assetId || ticket.type === 'hardware' || ticket.type === 'maintenance');
+  const [addToTimeline, setAddToTimeline] = useState<boolean>(
+    !!ticket.assetId || ticket.type === 'hardware' || ticket.type === 'maintenance'
+  );
   const [resolveAssetId, setResolveAssetId] = useState<string>(ticket.assetId || '');
   const [resolveNote, setResolveNote] = useState<string>('Resolved by IT in-house');
   const [resolveError, setResolveError] = useState<string | null>(null);
@@ -207,14 +209,12 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
     const chosenAsset = resolveAssetId ? inventory.find((a) => a.id === resolveAssetId) : null;
     const message = resolveNote.trim() || 'Resolved by IT in-house';
     const actionMessage =
-      addToTimeline && chosenAsset
-        ? `${message} (Added Repair/Maintenance node to ${chosenAsset.device_id})`
-        : message;
+      addToTimeline && chosenAsset ? `${message} (Added Repair/Maintenance node to ${chosenAsset.device_id})` : message;
 
     onUpdateStatus(ticket.id, 'resolved', actionMessage, undefined, {
       addToAssetTimeline: addToTimeline,
-      assetId: addToTimeline ? resolveAssetId : ticket.assetId ?? null,
-      assetDeviceId: addToTimeline && chosenAsset ? chosenAsset.device_id : ticket.assetDeviceId ?? null,
+      assetId: addToTimeline ? resolveAssetId : (ticket.assetId ?? null),
+      assetDeviceId: addToTimeline && chosenAsset ? chosenAsset.device_id : (ticket.assetDeviceId ?? null),
       closureReason: message,
     });
     setResolveModalOpen(false);
@@ -440,11 +440,7 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
                     <label className="form-label" style={{ fontSize: '0.8rem', marginBottom: '0.2125rem' }}>
                       Linked IT Asset / Device (Optional)
                     </label>
-                    <select
-                      className="form-input"
-                      value={editAssetId}
-                      onChange={(e) => setEditAssetId(e.target.value)}
-                    >
+                    <select className="form-input" value={editAssetId} onChange={(e) => setEditAssetId(e.target.value)}>
                       <option value="">-- No Specific Asset Linked --</option>
                       {prioritizedAssets.map((asset) => (
                         <option key={asset.id} value={asset.id}>
@@ -1225,8 +1221,8 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
                         color: 'var(--text-primary)',
                       }}
                     >
-                      A <strong>Repair/Maintenance</strong> node will be added to the selected asset&apos;s timeline with
-                      category <strong>{TICKET_TYPE_LABELS[ticket.type]}</strong>.
+                      A <strong>Repair/Maintenance</strong> node will be added to the selected asset&apos;s timeline
+                      with category <strong>{TICKET_TYPE_LABELS[ticket.type]}</strong>.
                     </div>
                   </>
                 )}

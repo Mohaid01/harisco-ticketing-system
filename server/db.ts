@@ -255,7 +255,9 @@ export async function initDb() {
       COMMIT;
       PRAGMA foreign_keys=ON;
     `);
-      logger.info('Migrated tickets table status CHECK constraint to include resolved, rejected, and no_action_needed.');
+      logger.info(
+        'Migrated tickets table status CHECK constraint to include resolved, rejected, and no_action_needed.'
+      );
     }
   } catch (err) {
     logger.error('Failed to migrate tickets status constraint:', err);
@@ -748,7 +750,10 @@ export async function initDb() {
       logger.info('inventory entity column migrated to allow NULL.');
     }
   } catch (err) {
-    logger.error('Failed to migrate inventory entity column to NULL:', err instanceof Error ? err.message : String(err));
+    logger.error(
+      'Failed to migrate inventory entity column to NULL:',
+      err instanceof Error ? err.message : String(err)
+    );
   }
 
   // Backfill empty or invalid entity values to NULL
@@ -814,7 +819,9 @@ export async function initDb() {
     )
   `);
 
-  await db.exec('CREATE INDEX IF NOT EXISTS idx_asset_timeline_asset_created ON asset_timeline_nodes(asset_id, created_at DESC)');
+  await db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_asset_timeline_asset_created ON asset_timeline_nodes(asset_id, created_at DESC)'
+  );
 
   // Self-healing migration: add missing columns to existing asset_timeline_nodes tables
   try {
@@ -894,7 +901,19 @@ export async function initDb() {
 
   // Startup backfill: create initial Stock/Assign timeline nodes for existing inventory with no timeline nodes
   try {
-    const assetsWithoutTimeline = await db.all<{ id: string; status: string; assigned_user_id: string | null; assigned_user_name: string | null; assignment_scope: string | null; location: string | null; entity: string | null; created_at: string; updated_at: string }[]>(
+    const assetsWithoutTimeline = await db.all<
+      {
+        id: string;
+        status: string;
+        assigned_user_id: string | null;
+        assigned_user_name: string | null;
+        assignment_scope: string | null;
+        location: string | null;
+        entity: string | null;
+        created_at: string;
+        updated_at: string;
+      }[]
+    >(
       `SELECT i.id, i.status, i.assigned_user_id, i.assigned_user_name, i.assignment_scope, i.location, i.entity, i.created_at, i.updated_at
        FROM inventory i
        WHERE NOT EXISTS (SELECT 1 FROM asset_timeline_nodes a WHERE a.asset_id = i.id)`
@@ -907,21 +926,14 @@ export async function initDb() {
         `INSERT INTO asset_timeline_nodes (
           id, asset_id, node_type, title, performed_by_id, performed_by_name, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [
-          `atl-stock-${asset.id}`,
-          asset.id,
-          'Stock',
-          'Registered in Stock',
-          'system',
-          'IT Inventory',
-          timestamp,
-        ]
+        [`atl-stock-${asset.id}`, asset.id, 'Stock', 'Registered in Stock', 'system', 'IT Inventory', timestamp]
       );
 
       if (asset.status === 'Assigned' || asset.assignment_scope === 'entity') {
-        const assignTitle = asset.assignment_scope === 'entity'
-          ? `Assigned to ${asset.location || 'Entity Pool'}`
-          : `Assigned to ${asset.assigned_user_name || 'User'}`;
+        const assignTitle =
+          asset.assignment_scope === 'entity'
+            ? `Assigned to ${asset.location || 'Entity Pool'}`
+            : `Assigned to ${asset.assigned_user_name || 'User'}`;
 
         await db.run(
           `INSERT INTO asset_timeline_nodes (

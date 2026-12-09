@@ -104,7 +104,11 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
       return;
     }
 
-    if (!window.confirm(isRotate ? 'Are you sure you want to rotate this asset?' : 'Are you sure you want to assign this asset?')) {
+    if (
+      !window.confirm(
+        isRotate ? 'Are you sure you want to rotate this asset?' : 'Are you sure you want to assign this asset?'
+      )
+    ) {
       return;
     }
 

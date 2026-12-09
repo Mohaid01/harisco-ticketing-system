@@ -109,9 +109,7 @@ export const AssetDetails: React.FC<AssetDetailsProps> = ({
   const isIT = currentUser.role === 'it' || currentUser.role === 'factory_it';
   const assignedUser = asset.assigned_user_id ? users.find((u) => u.id === asset.assigned_user_id) : null;
 
-  const statusOpt = INVENTORY_STATUS_OPTIONS.find(
-    (o) => o.value.toLowerCase() === (asset.status || '').toLowerCase()
-  );
+  const statusOpt = INVENTORY_STATUS_OPTIONS.find((o) => o.value.toLowerCase() === (asset.status || '').toLowerCase());
   const categoryOpt = INVENTORY_CATEGORY_OPTIONS.find(
     (o) => o.value.toLowerCase() === (asset.category || '').toLowerCase()
   );
@@ -148,8 +146,7 @@ export const AssetDetails: React.FC<AssetDetailsProps> = ({
     }
   };
 
-  const canPreviewAttachment =
-    !!asset.attachment && asset.attachment.startsWith('data:image/');
+  const canPreviewAttachment = !!asset.attachment && asset.attachment.startsWith('data:image/');
 
   const isAssigned = asset.status === 'Assigned' || asset.assignment_scope === 'entity';
 
@@ -288,7 +285,10 @@ export const AssetDetails: React.FC<AssetDetailsProps> = ({
                       backgroundColor: 'var(--bg-primary)',
                     }}
                     onClick={() =>
-                      setLightboxSrc({ url: asset.attachment!, caption: `${asset.device_id} — Registration Attachment` })
+                      setLightboxSrc({
+                        url: asset.attachment!,
+                        caption: `${asset.device_id} — Registration Attachment`,
+                      })
                     }
                   />
                 )}
@@ -327,7 +327,9 @@ export const AssetDetails: React.FC<AssetDetailsProps> = ({
                 Loading asset timeline...
               </div>
             ) : orderedNodes.length === 0 ? (
-              <div style={{ padding: '1.5rem 0', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+              <div
+                style={{ padding: '1.5rem 0', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}
+              >
                 No lifecycle nodes recorded yet for this asset.
               </div>
             ) : (
@@ -351,7 +353,10 @@ export const AssetDetails: React.FC<AssetDetailsProps> = ({
                       </div>
 
                       <div className={`timeline-details ${isLatestNode ? 'asset-timeline-node-latest' : ''}`}>
-                        <div className="timeline-header" style={{ alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                        <div
+                          className="timeline-header"
+                          style={{ alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}
+                        >
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                             <span
                               className="badge"
@@ -595,7 +600,12 @@ export const AssetDetails: React.FC<AssetDetailsProps> = ({
                   <label
                     htmlFor="asset-status-select"
                     className="form-label"
-                    style={{ fontSize: '0.75rem', textTransform: 'uppercase', marginBottom: '0.35rem', display: 'block' }}
+                    style={{
+                      fontSize: '0.75rem',
+                      textTransform: 'uppercase',
+                      marginBottom: '0.35rem',
+                      display: 'block',
+                    }}
                   >
                     Device Condition / Status
                   </label>

@@ -1,4 +1,16 @@
-import { CircleCheckBig, Edit, Filter, HardDrive, Layers, RefreshCw, Search, Trash, UserCheck, UserPlus, X } from 'lucide-react';
+import {
+  CircleCheckBig,
+  Edit,
+  Filter,
+  HardDrive,
+  Layers,
+  RefreshCw,
+  Search,
+  Trash,
+  UserCheck,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 
 import type { AppUser, Inventory, InventoryCategory, InventoryEntity, InventoryStatus } from '../../types';

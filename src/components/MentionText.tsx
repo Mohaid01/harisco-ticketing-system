@@ -31,7 +31,10 @@ export const MentionText: React.FC<MentionTextProps> = ({ text, taggedUsers }) =
 
     for (const token of tokens) {
       const idx = text.indexOf(token, cursor);
-      if (idx !== -1 && (bestIndex === -1 || idx < bestIndex || (idx === bestIndex && token.length > bestToken.length))) {
+      if (
+        idx !== -1 &&
+        (bestIndex === -1 || idx < bestIndex || (idx === bestIndex && token.length > bestToken.length))
+      ) {
         bestIndex = idx;
         bestToken = token;
       }
