@@ -51,16 +51,10 @@ export const NewTicketModal: React.FC<NewTicketModalProps> = ({
   }, [users, currentUser]);
 
   const prioritizedAssets = useMemo(() => {
-    const taggedIds = new Set(taggedUsers.map((t) => t.userId));
-    return [...inventory].sort((a, b) => {
-      const aMatch =
-        a.assigned_user_id === currentUser.id || (a.assigned_user_id ? taggedIds.has(a.assigned_user_id) : false);
-      const bMatch =
-        b.assigned_user_id === currentUser.id || (b.assigned_user_id ? taggedIds.has(b.assigned_user_id) : false);
-      if (aMatch !== bMatch) return aMatch ? -1 : 1;
-      return a.device_id.localeCompare(b.device_id);
-    });
-  }, [inventory, currentUser.id, taggedUsers]);
+    // Only show the current user's own assigned devices
+    const ownAssets = inventory.filter((a) => a.assigned_user_id === currentUser.id);
+    return ownAssets.sort((a, b) => a.device_id.localeCompare(b.device_id));
+  }, [inventory, currentUser.id]);
 
   if (!isOpen) return null;
 
