@@ -279,7 +279,7 @@ export type HSECategory =
 export type HSEStatus = 'open' | 'escalated' | 'in_progress' | 'rejected' | 'closed';
 
 // Inventory Types
-export type InventoryStatus = 'Stocked' | 'Assigned' | 'Under Repair' | 'Retired' | 'Lost';
+export type InventoryStatus = 'Stocked' | 'Assigned' | 'Under Repair' | 'Retired' | 'Lost' | 'Disposed';
 export type InventoryCategory =
   | 'Laptop'
   | 'Monitor'
@@ -309,6 +309,8 @@ export interface Inventory {
   assignment_scope: 'user' | 'entity' | null;
   location?: string | null;
   attachment?: string | null;
+  disposal_type?: 'salvage' | 'sell' | null;
+  disposed_at?: string | null;
   created_at: string;
   updated_at: string;
 }

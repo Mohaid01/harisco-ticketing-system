@@ -6,7 +6,6 @@ import {
   Layers,
   RefreshCw,
   Search,
-  Trash,
   UserCheck,
   UserPlus,
   X,
@@ -53,7 +52,6 @@ interface InventoryTabProps {
       device_id?: string;
     }
   ) => void;
-  onDeleteInventory: (id: string) => void;
   onRowClick?: (inventory: Inventory) => void;
   loading?: boolean;
 }
@@ -83,7 +81,6 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
   onAssignOpen,
   onRotateOpen,
   onUpdateInventory,
-  onDeleteInventory,
   onRowClick,
   loading = false,
 }) => {
@@ -619,25 +616,8 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                                 </button>
                               </>
                             )}
-                            {isIT && (
-                              <button
-                                className="btn btn-danger"
-                                style={{ width: '2.2rem', height: '1.875rem', padding: 0 }}
-                                aria-label="Delete inventory"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (
-                                    !window.confirm(
-                                      'Are you sure you want to delete this asset? This cannot be undone.'
-                                    )
-                                  ) {
-                                    return;
-                                  }
-                                  onDeleteInventory(item.id);
-                                }}
-                              >
-                                <Trash size={14} />
-                              </button>
+                            {isIT && item.status === 'Disposed' && (
+                              <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Disposed</span>
                             )}
                           </>
                         )}

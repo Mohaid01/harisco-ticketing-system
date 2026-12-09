@@ -136,6 +136,8 @@ export interface DbInventory {
   assignment_scope: 'user' | 'entity' | null;
   location: string | null;
   attachment: string | null;
+  disposal_type: 'salvage' | 'sell' | null;
+  disposed_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -181,6 +183,8 @@ export interface InventoryResponse {
   assignment_scope: 'user' | 'entity' | null;
   location: string | null;
   attachment: string | null;
+  disposal_type: 'salvage' | 'sell' | null;
+  disposed_at: string | null;
   created_at: string;
   updated_at: string;
 }

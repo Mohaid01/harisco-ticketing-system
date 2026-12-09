@@ -669,7 +669,7 @@ export async function initDb() {
       details TEXT NOT NULL,
       device_id TEXT NOT NULL UNIQUE,
       sn_mac_address TEXT NOT NULL UNIQUE,
-      status TEXT NOT NULL DEFAULT 'Stocked' CHECK(status IN ('Stocked','Assigned','Under Repair','Retired','Lost')),
+      status TEXT NOT NULL DEFAULT 'Stocked' CHECK(status IN ('Stocked','Assigned','Under Repair','Retired','Lost','Disposed')),
       assigned_user_id TEXT,
       assigned_user_name TEXT,
       assignment_scope TEXT CHECK(assignment_scope IN ('user','entity')),
@@ -690,6 +690,8 @@ export async function initDb() {
       assignment_scope: 'TEXT',
       location: 'TEXT',
       attachment: 'TEXT',
+      disposal_type: 'TEXT',
+      disposed_at: 'TEXT',
     };
     for (const [colName, colType] of Object.entries(requiredCols)) {
       if (!colNames.includes(colName)) {
@@ -728,7 +730,7 @@ export async function initDb() {
           details TEXT NOT NULL,
           device_id TEXT NOT NULL UNIQUE,
           sn_mac_address TEXT NOT NULL UNIQUE,
-          status TEXT NOT NULL DEFAULT 'Stocked' CHECK(status IN ('Stocked','Assigned','Under Repair','Retired','Lost')),
+          status TEXT NOT NULL DEFAULT 'Stocked' CHECK(status IN ('Stocked','Assigned','Under Repair','Retired','Lost','Disposed')),
           assigned_user_id TEXT,
           assigned_user_name TEXT,
           attachment TEXT,
@@ -754,6 +756,53 @@ export async function initDb() {
       'Failed to migrate inventory entity column to NULL:',
       err instanceof Error ? err.message : String(err)
     );
+  }
+
+  // MIGRATION: Update 'status' CHECK constraint for EXISTING databases
+  // Add 'Disposed' status to inventory
+  try {
+    const inventoryTable = await db.get<{ sql: string }>(
+      "SELECT sql FROM sqlite_master WHERE type='table' AND name='inventory'"
+    );
+
+    if (inventoryTable?.sql && !inventoryTable.sql.includes("'Disposed'")) {
+      await db.exec(`
+      PRAGMA foreign_keys=OFF;
+      BEGIN TRANSACTION;
+
+      CREATE TABLE inventory_new (
+        id TEXT PRIMARY KEY,
+        company TEXT NOT NULL,
+        entity TEXT CHECK(entity IN ('HQ','Factory','External','Others')),
+        category TEXT NOT NULL CHECK(category IN ('Laptop','Monitor','Mouse','Keyboard','Printer','Mobile','AccessPoint','Switch','Router','IPPhones','DoorLocks','Charger')),
+        details TEXT NOT NULL,
+        device_id TEXT NOT NULL UNIQUE,
+        sn_mac_address TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL DEFAULT 'Stocked' CHECK(status IN ('Stocked','Assigned','Under Repair','Retired','Lost','Disposed')),
+        assigned_user_id TEXT,
+        assigned_user_name TEXT,
+        assignment_scope TEXT CHECK(assignment_scope IN ('user','entity')),
+        location TEXT,
+        attachment TEXT,
+        disposal_type TEXT,
+        disposed_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      INSERT INTO inventory_new (id, company, entity, category, details, device_id, sn_mac_address, status, assigned_user_id, assigned_user_name, assignment_scope, location, attachment, disposal_type, disposed_at, created_at, updated_at)
+      SELECT id, company, entity, category, details, device_id, sn_mac_address, status, assigned_user_id, assigned_user_name, assignment_scope, location, attachment, NULL, NULL, created_at, updated_at
+      FROM inventory;
+      DROP TABLE inventory;
+      ALTER TABLE inventory_new RENAME TO inventory;
+
+      COMMIT;
+      PRAGMA foreign_keys=ON;
+    `);
+      logger.info('Migrated inventory status CHECK constraint to include Disposed.');
+    }
+  } catch (err) {
+    logger.error('Failed to migrate inventory status constraint:', err instanceof Error ? err.message : String(err));
   }
 
   // Backfill empty or invalid entity values to NULL

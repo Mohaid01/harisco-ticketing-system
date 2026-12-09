@@ -4,6 +4,7 @@ import {
   Calendar,
   Camera,
   CheckCircle2,
+  DollarSign,
   Download,
   HardDrive,
   Package,
@@ -51,6 +52,7 @@ interface AssetDetailsProps {
   onRotateClick: (assetId: string) => void;
   onUnassignClick: (asset: Inventory) => void;
   onStatusChange: (assetId: string, status: InventoryStatus) => void;
+  onDisposeInventory?: (assetId: string, disposalType: 'salvage' | 'sell') => void;
   onUploadTimelineImages: (assetId: string, nodeId: string, files: FileList) => Promise<void>;
   onDeleteTimelineImage: (assetId: string, nodeId: string, imageId: string) => Promise<void>;
   onOpenTicket: (ticketId: string) => void;
@@ -96,7 +98,7 @@ export const AssetDetails: React.FC<AssetDetailsProps> = ({
   onAssignClick,
   onRotateClick,
   onUnassignClick,
-  onStatusChange,
+  onDisposeInventory,
   onUploadTimelineImages,
   onDeleteTimelineImage,
   onOpenTicket,
@@ -590,47 +592,59 @@ export const AssetDetails: React.FC<AssetDetailsProps> = ({
                   </>
                 )}
 
-                <div
-                  style={{
-                    marginTop: '0.4rem',
-                    paddingTop: '0.75rem',
-                    borderTop: '0.0531rem solid var(--border-color)',
-                  }}
-                >
-                  <label
-                    htmlFor="asset-status-select"
-                    className="form-label"
+                {asset.status !== 'Disposed' && onDisposeInventory && (
+                  <div
                     style={{
-                      fontSize: '0.75rem',
-                      textTransform: 'uppercase',
-                      marginBottom: '0.35rem',
-                      display: 'block',
+                      marginTop: '0.6rem',
+                      paddingTop: '0.75rem',
+                      borderTop: '0.0531rem solid var(--border-color)',
+                      display: 'flex',
+                      gap: '0.5rem',
                     }}
                   >
-                    Device Condition / Status
-                  </label>
-                  <select
-                    id="asset-status-select"
-                    className="form-input"
-                    style={{ backgroundColor: 'var(--bg-primary)' }}
-                    value={asset.status}
-                    onChange={(e) => {
-                      const nextStatus = e.target.value as InventoryStatus;
-                      if (
-                        nextStatus !== asset.status &&
-                        window.confirm(`Update asset ${asset.device_id} status to "${nextStatus}"?`)
-                      ) {
-                        onStatusChange(asset.id, nextStatus);
-                      }
+                    <button
+                      id="btn-asset-dispose-salvage"
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ flex: 1 }}
+                      onClick={() => {
+                        if (window.confirm(`Mark ${asset.device_id} as salvaged?`)) {
+                          onDisposeInventory(asset.id, 'salvage');
+                        }
+                      }}
+                    >
+                      <Trash2 size={14} />
+                      Salvage
+                    </button>
+                    <button
+                      id="btn-asset-dispose-sell"
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ flex: 1 }}
+                      onClick={() => {
+                        if (window.confirm(`Mark ${asset.device_id} as sold?`)) {
+                          onDisposeInventory(asset.id, 'sell');
+                        }
+                      }}
+                    >
+                      <DollarSign size={14} />
+                      Sell
+                    </button>
+                  </div>
+                )}
+                {asset.status === 'Disposed' && (
+                  <div
+                    style={{
+                      marginTop: '0.6rem',
+                      paddingTop: '0.75rem',
+                      borderTop: '0.0531rem solid var(--border-color)',
+                      fontSize: '0.8rem',
+                      color: 'var(--text-secondary)',
                     }}
                   >
-                    {INVENTORY_STATUS_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                    Disposed ({asset.disposal_type || '—'}) on {formatDate(asset.disposed_at)}
+                  </div>
+                )}
               </div>
             </div>
           )}

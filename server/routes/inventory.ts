@@ -144,7 +144,7 @@ export async function createTimelineNode(db: ReturnType<typeof getDb>, node: Cre
 router.get('/', authenticateToken, async (req: AuthRequest, res: ApiResponse<InventoriesResponse>) => {
   const statusFilter = req.query.status as string | undefined;
 
-  const validStatuses = ['Stocked', 'Assigned', 'Under Repair', 'Retired', 'Lost'];
+  const validStatuses = ['Stocked', 'Assigned', 'Under Repair', 'Retired', 'Lost', 'Disposed'];
   if (statusFilter && !validStatuses.includes(statusFilter)) {
     return res.status(400).json({ error: 'Invalid status filter.' });
   }
@@ -317,6 +317,8 @@ router.post(
         assignment_scope: scope,
         location: location ?? null,
         attachment: attachment ?? null,
+        disposal_type: null,
+        disposed_at: null,
         created_at: timestamp,
         updated_at: timestamp,
       };
@@ -560,6 +562,8 @@ router.patch(
         assignment_scope,
         location,
         attachment,
+        disposal_type: existing.disposal_type ?? null,
+        disposed_at: existing.disposed_at ?? null,
         created_at: existing.created_at,
         updated_at,
       };
@@ -572,28 +576,63 @@ router.patch(
   }
 );
 
-// DELETE /api/inventory/:id — delete inventory record
-router.delete('/:id', authenticateToken, async (req: AuthRequest, res: ApiResponse<{ success: boolean }>) => {
-  if (req.user?.role !== 'it') {
-    return res.status(403).json({ error: 'Forbidden. Inventory management requires IT role.' });
-  }
-
-  const inventoryId = String(req.params.id);
-
-  try {
-    const db = getDb();
-    const existing = await db.get<{ id: string }>('SELECT id FROM inventory WHERE id = ?', [inventoryId]);
-    if (!existing) {
-      return res.status(404).json({ error: 'Inventory item not found.' });
+// POST /api/inventory/:id/dispose — soft-delete (dispose) an inventory record
+router.post(
+  '/:id/dispose',
+  authenticateToken,
+  async (req: ApiAuthRequest<{ disposalType: 'salvage' | 'sell' }>, res: ApiResponse<{ success: boolean }>) => {
+    if (req.user?.role !== 'it') {
+      return res.status(403).json({ error: 'Forbidden. Inventory disposal requires IT role.' });
     }
 
-    await db.run('DELETE FROM inventory WHERE id = ?', [inventoryId]);
-    return res.json({ success: true });
-  } catch (error) {
-    logger.error('Failed to delete inventory:', error);
-    return res.status(500).json({ error: 'Failed to delete inventory.' });
+    const inventoryId = String(req.params.id);
+    const { disposalType } = req.body;
+
+    if (!disposalType || !['salvage', 'sell'].includes(disposalType)) {
+      return res.status(400).json({ error: 'disposalType must be "salvage" or "sell".' });
+    }
+
+    try {
+      const db = getDb();
+      const existing = await db.get<DbInventory>('SELECT * FROM inventory WHERE id = ?', [inventoryId]);
+      if (!existing) {
+        return res.status(404).json({ error: 'Inventory item not found.' });
+      }
+
+      if (existing.status === 'Disposed') {
+        return res.status(400).json({ error: 'Asset is already disposed.' });
+      }
+
+      const timestamp = new Date().toISOString();
+
+      await db.run(
+        `UPDATE inventory SET status = 'Disposed', disposal_type = ?, disposed_at = ?, updated_at = ? WHERE id = ?`,
+        [disposalType, timestamp, timestamp, inventoryId]
+      );
+
+      // Auto-create disposal timeline node
+      await createTimelineNode(db, {
+        asset_id: inventoryId,
+        node_type: 'Un-Assign',
+        title: `Disposed by ${disposalType === 'salvage' ? 'Salvage' : 'Sell'}`,
+        notes: `Asset disposed via ${disposalType}`,
+        performed_by_id: req.user?.id || 'system',
+        performed_by_name: req.user?.name || 'IT Inventory',
+        created_at: timestamp,
+      });
+
+      sseClients.broadcast(
+        `data: ${JSON.stringify({ type: 'inventory_update', action: 'disposed', data: { id: inventoryId, disposalType } })}\n\n`,
+        req.user?.id
+      );
+
+      return res.json({ success: true });
+    } catch (error) {
+      logger.error('Failed to dispose inventory:', error);
+      return res.status(500).json({ error: 'Failed to dispose inventory.' });
+    }
   }
-});
+);
 
 // POST /api/inventory/:id/rotate — rotate an assigned asset to a new user/entity
 router.post(

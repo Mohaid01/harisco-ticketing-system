@@ -2935,28 +2935,34 @@ function App() {
     }
   };
 
-  const handleDeleteInventory = async (id: string) => {
+  const handleDisposeInventory = async (id: string, disposalType: 'salvage' | 'sell') => {
     if (!token || !currentUser) return;
     try {
-      const res = await fetch(`/api/inventory/${id}`, {
-        method: 'DELETE',
+      const res = await fetch(`/api/inventory/${id}/dispose`, {
+        method: 'POST',
         headers: {
+          'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
+        body: JSON.stringify({ disposalType }),
       });
 
       if (!res.ok) {
         const errData = await res.json();
-        throw new Error(errData.error || 'Failed to delete inventory');
+        throw new Error(errData.error || 'Failed to dispose inventory');
       }
 
-      setInventory((prevInventory) => prevInventory.filter((a) => a.id !== id));
+      setInventory((prevInventory) =>
+        prevInventory.map((a) =>
+          a.id === id ? { ...a, status: 'Disposed' as InventoryStatus, disposal_type: disposalType, disposed_at: new Date().toISOString() } : a
+        )
+      );
       if (selectedAssetId === id) {
         navigateBackToList();
       }
     } catch (err) {
       console.error(err);
-      const errMsg = err instanceof Error ? err.message : 'Error deleting inventory. Please try again.';
+      const errMsg = err instanceof Error ? err.message : 'Error disposing inventory. Please try again.';
       alert(errMsg);
     }
   };
@@ -3053,8 +3059,9 @@ function App() {
                 }
                 handleUpdateInventory(asset.id, { status: 'Stocked', assigned_user_id: null });
               }}
-              onStatusChange={(assetId, nextStatus) => handleUpdateInventory(assetId, { status: nextStatus })}
-              onUploadTimelineImages={handleUploadTimelineImages}
+               onStatusChange={(assetId, nextStatus) => handleUpdateInventory(assetId, { status: nextStatus })}
+               onDisposeInventory={handleDisposeInventory}
+               onUploadTimelineImages={handleUploadTimelineImages}
               onDeleteTimelineImage={handleDeleteTimelineImage}
               onOpenTicket={(ticketId) => navigateToTicket('tickets', ticketId)}
             />
@@ -3158,9 +3165,8 @@ function App() {
                 setAssignModalMode('rotate');
                 setSelectedInventoryIdForAssign(id);
               }}
-              onUpdateInventory={handleUpdateInventory}
-              onDeleteInventory={handleDeleteInventory}
-              onRowClick={handleViewInventoryDetails}
+               onUpdateInventory={handleUpdateInventory}
+               onRowClick={handleViewInventoryDetails}
               loading={loading}
             />
           ) : activeTab === 'attendance' ? (

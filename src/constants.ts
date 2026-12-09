@@ -347,6 +347,7 @@ export const INVENTORY_STATUS_LABELS: Record<InventoryStatus, string> = {
   'Under Repair': 'Under Repair',
   Retired: 'Retired',
   Lost: 'Lost',
+  Disposed: 'Disposed',
 };
 
 export const INVENTORY_STATUS_OPTIONS = [
