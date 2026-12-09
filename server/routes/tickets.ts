@@ -57,9 +57,24 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: ApiResponse<Tic
     if (['executive', 'manager', 'it'].includes(userRole || '')) {
       // Do nothing, leaves query as "SELECT * FROM tickets"
     } else if (isDepartmentHead && userDepartment) {
-      ticketsQuery += ` WHERE reporterId IN (SELECT id FROM users WHERE department = ?)
-        OR id IN (SELECT ticket_id FROM ticket_tagged_users WHERE user_id IN (SELECT id FROM users WHERE department = ?))`;
-      queryParams.push(userDepartment, userDepartment);
+      ticketsQuery += ` WHERE reporterId IN (
+          SELECT id FROM users WHERE department = ?
+          UNION SELECT id FROM non_hq_users WHERE department = ?
+          UNION SELECT id FROM factory_users WHERE department = ?
+          UNION SELECT id FROM field_users WHERE department = ?
+          UNION SELECT id FROM external_users WHERE department = ?
+        )
+        OR id IN (
+          SELECT ticket_id FROM ticket_tagged_users WHERE user_id IN (
+            SELECT id FROM users WHERE department = ?
+            UNION SELECT id FROM non_hq_users WHERE department = ?
+            UNION SELECT id FROM factory_users WHERE department = ?
+            UNION SELECT id FROM field_users WHERE department = ?
+            UNION SELECT id FROM external_users WHERE department = ?
+          )
+        )`;
+      queryParams.push(userDepartment, userDepartment, userDepartment, userDepartment, userDepartment,
+        userDepartment, userDepartment, userDepartment, userDepartment, userDepartment);
     } else if ((userRole === 'employee' || userRole === 'non_hq_user') && userId) {
       ticketsQuery += ' WHERE reporterId = ? OR id IN (SELECT ticket_id FROM ticket_tagged_users WHERE user_id = ?)';
       queryParams.push(userId, userId);
