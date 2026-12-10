@@ -849,7 +849,7 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
                           onClick={handleItEscalateWithQuotation}
                         >
                           <CheckCircle2 size={16} />
-                           Attach Quotation
+                          Attach Quotation
                         </button>
                       </div>
                     ))}

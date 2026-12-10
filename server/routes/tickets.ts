@@ -73,8 +73,18 @@ router.get('/', authenticateToken, async (req: AuthRequest, res: ApiResponse<Tic
             UNION SELECT id FROM external_users WHERE department = ?
           )
         )`;
-      queryParams.push(userDepartment, userDepartment, userDepartment, userDepartment, userDepartment,
-        userDepartment, userDepartment, userDepartment, userDepartment, userDepartment);
+      queryParams.push(
+        userDepartment,
+        userDepartment,
+        userDepartment,
+        userDepartment,
+        userDepartment,
+        userDepartment,
+        userDepartment,
+        userDepartment,
+        userDepartment,
+        userDepartment
+      );
     } else if ((userRole === 'employee' || userRole === 'non_hq_user') && userId) {
       ticketsQuery += ' WHERE reporterId = ? OR id IN (SELECT ticket_id FROM ticket_tagged_users WHERE user_id = ?)';
       queryParams.push(userId, userId);
@@ -198,7 +208,7 @@ router.post(
       if (taggedUserIds && taggedUserIds.length > 0) {
         // Permission check: only IT or department heads can raise tickets on behalf of others
         const isIT = ['it', 'manager', 'executive'].includes(req.user?.role || '');
-        const isDeptHead = !!(req.user?.isDepartmentHead) && !!req.user?.department;
+        const isDeptHead = !!req.user?.isDepartmentHead && !!req.user?.department;
 
         if (!isIT && !isDeptHead) {
           return res.status(403).json({ error: 'Only IT or department heads can raise tickets on behalf of others.' });
@@ -209,7 +219,9 @@ router.post(
           if (isDeptHead && !isIT) {
             const taggedUser = await db.get<{ department: string }>('SELECT department FROM users WHERE id = ?', [uid]);
             if (!taggedUser || taggedUser.department !== req.user?.department) {
-              return res.status(403).json({ error: 'Department heads can only tag employees in their own department.' });
+              return res
+                .status(403)
+                .json({ error: 'Department heads can only tag employees in their own department.' });
             }
           }
 
@@ -451,7 +463,10 @@ router.post(
             });
           }
         } catch (timelineErr) {
-          logger.error('Failed to create asset timeline node for quotation:', timelineErr instanceof Error ? timelineErr.message : String(timelineErr));
+          logger.error(
+            'Failed to create asset timeline node for quotation:',
+            timelineErr instanceof Error ? timelineErr.message : String(timelineErr)
+          );
         }
       }
 

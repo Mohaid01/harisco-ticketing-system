@@ -2965,7 +2965,14 @@ function App() {
 
       setInventory((prevInventory) =>
         prevInventory.map((a) =>
-          a.id === id ? { ...a, status: 'Disposed' as InventoryStatus, disposal_type: disposalType, disposed_at: new Date().toISOString() } : a
+          a.id === id
+            ? {
+                ...a,
+                status: 'Disposed' as InventoryStatus,
+                disposal_type: disposalType,
+                disposed_at: new Date().toISOString(),
+              }
+            : a
         )
       );
       if (selectedAssetId === id) {
@@ -3070,9 +3077,9 @@ function App() {
                 }
                 handleUpdateInventory(asset.id, { status: 'Stocked', assigned_user_id: null });
               }}
-               onStatusChange={(assetId, nextStatus) => handleUpdateInventory(assetId, { status: nextStatus })}
-               onDisposeInventory={handleDisposeInventory}
-               onUploadTimelineImages={handleUploadTimelineImages}
+              onStatusChange={(assetId, nextStatus) => handleUpdateInventory(assetId, { status: nextStatus })}
+              onDisposeInventory={handleDisposeInventory}
+              onUploadTimelineImages={handleUploadTimelineImages}
               onDeleteTimelineImage={handleDeleteTimelineImage}
               onOpenTicket={(ticketId) => navigateToTicket('tickets', ticketId)}
             />
@@ -3176,8 +3183,8 @@ function App() {
                 setAssignModalMode('rotate');
                 setSelectedInventoryIdForAssign(id);
               }}
-               onUpdateInventory={handleUpdateInventory}
-               onRowClick={handleViewInventoryDetails}
+              onUpdateInventory={handleUpdateInventory}
+              onRowClick={handleViewInventoryDetails}
               loading={loading}
             />
           ) : activeTab === 'attendance' ? (
