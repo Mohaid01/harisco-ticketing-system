@@ -193,15 +193,15 @@ export const generateDocumentWord = async (params: GenerateWordParams): Promise<
     });
 
     const matches: Array<{ start: number; end: number; replacement: string; placeholder: string }> = [];
-      for (const [placeholder, replacement] of Object.entries(values)) {
-        let searchFrom = 0;
-        while (true) {
-          const matchIndex = combinedText.indexOf(placeholder, searchFrom);
-          if (matchIndex === -1) break;
-          matches.push({ start: matchIndex, end: matchIndex + placeholder.length, replacement, placeholder });
-          searchFrom = matchIndex + placeholder.length;
-        }
+    for (const [placeholder, replacement] of Object.entries(values)) {
+      let searchFrom = 0;
+      while (true) {
+        const matchIndex = combinedText.indexOf(placeholder, searchFrom);
+        if (matchIndex === -1) break;
+        matches.push({ start: matchIndex, end: matchIndex + placeholder.length, replacement, placeholder });
+        searchFrom = matchIndex + placeholder.length;
       }
+    }
 
     if (matches.length === 0) return xml;
 
