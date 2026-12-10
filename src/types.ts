@@ -311,6 +311,7 @@ export interface Inventory {
   attachment?: string | null;
   disposal_type?: 'salvage' | 'sell' | null;
   disposed_at?: string | null;
+  stockNodeId?: string;
   created_at: string;
   updated_at: string;
 }

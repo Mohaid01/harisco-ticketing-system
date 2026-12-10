@@ -138,8 +138,9 @@ export interface DbInventory {
   attachment: string | null;
   disposal_type: 'salvage' | 'sell' | null;
   disposed_at: string | null;
-  created_at: string;
+  stockNodeId?: string;
   updated_at: string;
+  created_at: string;
 }
 
 export interface CreateInventoryRequestBody {
@@ -185,8 +186,9 @@ export interface InventoryResponse {
   attachment: string | null;
   disposal_type: 'salvage' | 'sell' | null;
   disposed_at: string | null;
-  created_at: string;
+  stockNodeId?: string;
   updated_at: string;
+  created_at: string;
 }
 
 export type InventoriesResponse = InventoryResponse[];

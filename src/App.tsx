@@ -2590,6 +2590,7 @@ function App() {
     assignment_scope: 'user' | 'entity' | null;
     location: string | null;
     attachment: string | null;
+    photos?: File[];
   }) => {
     if (!token || !currentUser) return;
     // Enforce device ID format server-side: HC-Manufacturer-Category-0001
@@ -2667,6 +2668,16 @@ function App() {
     }
     setAssetTimelines((prev) => ({ ...prev, [newInventory.id]: initialNodes }));
     setIsRegisterInventoryModalOpen(false);
+
+    if (data.photos && data.photos.length > 0 && newInventory.stockNodeId) {
+      const dt = new DataTransfer();
+      data.photos.forEach((f) => dt.items.add(f));
+      try {
+        await handleUploadTimelineImages(newInventory.id, newInventory.stockNodeId, dt.files);
+      } catch {
+        /* best-effort */
+      }
+    }
 
     if (newInventory.status === 'Assigned') {
       setInvSubTab('assigned');

@@ -265,7 +265,7 @@ router.post(
       );
 
       // Auto-create Stock timeline node on register
-      await createTimelineNode(db, {
+      const stockNodeId = await createTimelineNode(db, {
         asset_id: id,
         node_type: 'Stock',
         title: 'Registered in Stock',
@@ -319,6 +319,7 @@ router.post(
         attachment: attachment ?? null,
         disposal_type: null,
         disposed_at: null,
+        stockNodeId,
         created_at: timestamp,
         updated_at: timestamp,
       };
