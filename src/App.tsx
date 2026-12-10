@@ -2636,7 +2636,7 @@ function App() {
 
     const initialNodes: AssetTimelineNode[] = [
       {
-        id: `atl-stock-${Date.now()}`,
+        id: `atl-stock-${newInventory.id}`,
         asset_id: newInventory.id,
         node_type: 'Stock',
         title: 'Registered in Stock',
@@ -2648,7 +2648,7 @@ function App() {
     ];
     if (newInventory.status === 'Assigned' || newInventory.assignment_scope === 'entity') {
       initialNodes.unshift({
-        id: `atl-assign-${Date.now() + 1}`,
+        id: `atl-assign-${newInventory.id}`,
         asset_id: newInventory.id,
         node_type: 'Assign',
         title:
