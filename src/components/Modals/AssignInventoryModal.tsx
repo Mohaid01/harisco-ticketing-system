@@ -12,6 +12,8 @@ interface AssignInventoryModalProps {
   company: string;
   category: InventoryCategory;
   users: AppUser[];
+  mode?: 'assign' | 'rotate';
+  currentAsset?: Inventory | null;
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (
@@ -20,7 +22,8 @@ interface AssignInventoryModalProps {
     userId: string | null,
     deviceId: string,
     assignmentScope: 'user' | 'entity' | null,
-    location: string | null
+    location: string | null,
+    notes?: string
   ) => void;
 }
 
@@ -30,6 +33,8 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
   company,
   category,
   users,
+  mode = 'assign',
+  currentAsset = null,
   isOpen,
   onClose,
   onSubmit,
@@ -39,8 +44,10 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
   const [assigneeOpen, setAssigneeOpen] = useState(false);
   const [assigneeInput, setAssigneeInput] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [warningMsg, setWarningMsg] = useState<string | null>(null);
   const [isInfrastructure, setIsInfrastructure] = useState(false);
   const [location, setLocation] = useState('');
+  const [notes, setNotes] = useState('');
 
   const activeUsers = users.filter((u) => u.is_active !== 0);
   const hqRoles = ['it', 'employee', 'manager', 'executive'];
@@ -74,18 +81,39 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
     return matchesAssignee(assigneeInput, u);
   });
 
+  const checkCategoryConflict = (userId: string) => {
+    const conflict = inventory.find(
+      (item) =>
+        item.id !== inventoryId &&
+        item.assigned_user_id === userId &&
+        item.category === category &&
+        item.status === 'Assigned'
+    );
+    if (conflict) {
+      setWarningMsg(
+        `User already has an assigned ${category} (${conflict.device_id}). Each user can only have one device per category.`
+      );
+    } else {
+      setWarningMsg(null);
+    }
+  };
+
   const generatedDeviceId = React.useMemo(() => {
+    if (currentAsset?.device_id) return currentAsset.device_id;
     if (!category || !company.trim()) return '';
     return generateDeviceId({ manufacturer: company, category, inventory });
-  }, [company, category, inventory]);
+  }, [currentAsset, company, category, inventory]);
 
   if (!isOpen) return null;
+
+  const isRotate = mode === 'rotate';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
-    if (!window.confirm('Are you sure you want to assign this asset?')) {
+    if (!isInfrastructure && !assignedUserId) {
+      setErrorMsg('Please select a target user (or mark as Infrastructure).');
       return;
     }
 
@@ -94,18 +122,28 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
       return;
     }
 
+    if (
+      !window.confirm(
+        isRotate ? 'Are you sure you want to rotate this asset?' : 'Are you sure you want to assign this asset?'
+      )
+    ) {
+      return;
+    }
+
     await onSubmit(
       inventoryId,
-      isInfrastructure ? entity : null,
+      entity,
       isInfrastructure ? null : assignedUserId,
       generatedDeviceId,
       isInfrastructure ? 'entity' : 'user',
-      isInfrastructure ? location.trim() : null
+      isInfrastructure ? location.trim() : null,
+      notes.trim() || undefined
     );
     setEntity(null);
     setAssignedUserId(null);
     setAssigneeInput('');
     setLocation('');
+    setNotes('');
     setIsInfrastructure(false);
     onClose();
   };
@@ -114,7 +152,7 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content" onClick={(e) => e.stopPropagation()}>
         <div className="panel-header inv-modal-header">
-          <h2 className="panel-title inv-modal-title">Assign Asset to User</h2>
+          <h2 className="panel-title inv-modal-title">{isRotate ? 'Rotate Asset' : 'Assign Asset to User'}</h2>
           <button
             id="btn-assign-inventory-modal-close"
             className="btn btn-secondary inv-modal-close-btn"
@@ -127,6 +165,26 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
         <form onSubmit={handleSubmit}>
           <div className="inv-modal-body">
             {errorMsg && <div className="inv-error-msg">{errorMsg}</div>}
+            {warningMsg && <div className="inv-error-msg">{warningMsg}</div>}
+
+            {isRotate && currentAsset && (
+              <div
+                style={{
+                  backgroundColor: 'rgba(6, 182, 212, 0.1)',
+                  border: '0.0531rem solid rgba(6, 182, 212, 0.3)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '0.6rem 0.8rem',
+                  marginBottom: '0.85rem',
+                  fontSize: '0.82rem',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <span style={{ color: '#06b6d4', fontWeight: 600 }}>Current Holder: </span>
+                {currentAsset.assignment_scope === 'entity'
+                  ? `${currentAsset.location || 'Entity Pool'} (${currentAsset.entity || '—'})`
+                  : currentAsset.assigned_user_name || 'Assigned User'}
+              </div>
+            )}
 
             <div className="inv-form-grid">
               <div className="form-group inv-span-2">
@@ -155,6 +213,7 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
                       if (e.target.checked) {
                         setAssignedUserId(null);
                         setAssigneeInput('');
+                        setWarningMsg(null);
                       }
                     }}
                     className="form-checkbox"
@@ -171,12 +230,13 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
                   id="assign-inventory-entity-select"
                   className="form-input inv-select-primary-bg"
                   value={entity ?? ''}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setEntity(val ? (val as InventoryEntity) : null);
-                    setAssignedUserId(null);
-                    setAssigneeInput('');
-                  }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEntity(val ? (val as InventoryEntity) : null);
+                      setAssignedUserId(null);
+                      setAssigneeInput('');
+                      setWarningMsg(null);
+                    }}
                   required={isInfrastructure}
                 >
                   <option value="">-- Select Entity --</option>
@@ -219,7 +279,10 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
                       onChange={(e) => {
                         const val = e.target.value;
                         setAssigneeInput(val);
-                        if (!val) setAssignedUserId(null);
+                        if (!val) {
+                          setAssignedUserId(null);
+                          setWarningMsg(null);
+                        }
                         setAssigneeOpen(true);
                       }}
                       onFocus={() => setAssigneeOpen(true)}
@@ -239,6 +302,7 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
                                 setAssignedUserId(u.id);
                                 setAssigneeInput(`${u.name} (${formatEmployeeCode(u.username || u.id)})`);
                                 setAssigneeOpen(false);
+                                checkCategoryConflict(u.id);
                               }}
                             >
                               {u.name} ({formatEmployeeCode(u.username || u.id)})
@@ -250,6 +314,19 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
                   </div>
                 </div>
               )}
+              <div className="form-group inv-span-2">
+                <label htmlFor="assign-inventory-notes-input" className="form-label">
+                  Timeline Note (Optional)
+                </label>
+                <input
+                  id="assign-inventory-notes-input"
+                  type="text"
+                  className="form-input"
+                  placeholder={isRotate ? 'Reason for rotation / handover note...' : 'Handover or condition note...'}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </div>
             </div>
           </div>
 
@@ -263,7 +340,7 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
               className="btn btn-primary"
               disabled={!generatedDeviceId}
             >
-              Assign Asset
+              {isRotate ? 'Rotate Asset' : 'Assign Asset'}
             </button>
           </div>
         </form>

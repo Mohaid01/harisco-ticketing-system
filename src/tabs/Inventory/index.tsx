@@ -1,4 +1,15 @@
-import { CircleCheckBig, Edit, Filter, HardDrive, Layers, Search, Trash, UserCheck, UserPlus, X } from 'lucide-react';
+import {
+  CircleCheckBig,
+  Edit,
+  Filter,
+  HardDrive,
+  Layers,
+  RefreshCw,
+  Search,
+  UserCheck,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 
 import type { AppUser, Inventory, InventoryCategory, InventoryEntity, InventoryStatus } from '../../types';
@@ -27,6 +38,7 @@ interface InventoryTabProps {
   onEntityFilterChange?: (e: string) => void;
   onRegisterClick: () => void;
   onAssignOpen: (inventoryId: string) => void;
+  onRotateOpen?: (inventoryId: string) => void;
   onUpdateInventory: (
     id: string,
     patch: {
@@ -40,7 +52,6 @@ interface InventoryTabProps {
       device_id?: string;
     }
   ) => void;
-  onDeleteInventory: (id: string) => void;
   onRowClick?: (inventory: Inventory) => void;
   loading?: boolean;
 }
@@ -68,8 +79,8 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
   onEntityFilterChange,
   onRegisterClick,
   onAssignOpen,
+  onRotateOpen,
   onUpdateInventory,
-  onDeleteInventory,
   onRowClick,
   loading = false,
 }) => {
@@ -481,7 +492,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                         )}
                       </td>
                       <td>
-                        {isEditing ? (
+                        {isEditing && item.status !== 'Disposed' ? (
                           <select
                             className="form-input"
                             style={{ width: '100%', height: '38px', backgroundColor: 'var(--bg-primary)' }}
@@ -546,7 +557,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                           </>
                         ) : (
                           <>
-                            {(item.status === 'Stocked' || !item.assigned_user_id) && isIT && (
+                            {(item.status === 'Stocked' || !item.assigned_user_id) && isIT && item.status !== 'Disposed' && (
                               <button
                                 className="btn btn-secondary"
                                 style={{ width: '2.2rem', height: '1.875rem', padding: 0, marginRight: '4px' }}
@@ -559,7 +570,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                                 <Edit size={14} />
                               </button>
                             )}
-                            {(item.status === 'Stocked' || !item.assigned_user_id) && isIT && (
+                            {(item.status === 'Stocked' || !item.assigned_user_id) && isIT && item.status !== 'Disposed' && (
                               <button
                                 className="btn btn-secondary"
                                 style={{ width: '2.2rem', height: '1.875rem', padding: 0 }}
@@ -573,40 +584,40 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                               </button>
                             )}
                             {item.status === 'Assigned' && isIT && (
-                              <button
-                                className="btn btn-secondary"
-                                style={{ width: '2.2rem', height: '1.875rem', padding: 0 }}
-                                aria-label="Un-assign inventory"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (!window.confirm('Are you sure you want to un-assign this asset?')) {
-                                    return;
-                                  }
-                                  onUpdateInventory(item.id, { status: 'Stocked', assigned_user_id: null });
-                                }}
-                              >
-                                <CircleCheckBig size={14} />
-                              </button>
+                              <>
+                                {onRotateOpen && (
+                                  <button
+                                    className="btn btn-secondary"
+                                    style={{ width: '2.2rem', height: '1.875rem', padding: 0 }}
+                                    aria-label="Rotate asset"
+                                    title="Rotate Asset"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onRotateOpen(item.id);
+                                    }}
+                                  >
+                                    <RefreshCw size={14} />
+                                  </button>
+                                )}
+                                <button
+                                  className="btn btn-secondary"
+                                  style={{ width: '2.2rem', height: '1.875rem', padding: 0 }}
+                                  aria-label="Un-assign inventory"
+                                  title="Un-Assign Asset"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (!window.confirm('Are you sure you want to un-assign this asset?')) {
+                                      return;
+                                    }
+                                    onUpdateInventory(item.id, { status: 'Stocked', assigned_user_id: null });
+                                  }}
+                                >
+                                  <CircleCheckBig size={14} />
+                                </button>
+                              </>
                             )}
-                            {isIT && (
-                              <button
-                                className="btn btn-danger"
-                                style={{ width: '2.2rem', height: '1.875rem', padding: 0 }}
-                                aria-label="Delete inventory"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (
-                                    !window.confirm(
-                                      'Are you sure you want to delete this asset? This cannot be undone.'
-                                    )
-                                  ) {
-                                    return;
-                                  }
-                                  onDeleteInventory(item.id);
-                                }}
-                              >
-                                <Trash size={14} />
-                              </button>
+                            {isIT && item.status === 'Disposed' && (
+                              <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Disposed</span>
                             )}
                           </>
                         )}

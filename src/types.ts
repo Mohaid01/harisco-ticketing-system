@@ -52,7 +52,20 @@ export interface CreateExternalUserResponse {
 export type TicketType = 'hardware' | 'software' | 'maintenance' | 'upgrade' | 'installation' | 'email' | 'others';
 
 export type TicketStatus =
-  'open' | 'awaiting_it_approval' | 'awaiting_manager_approval' | 'awaiting_handover' | 'closed';
+  | 'open'
+  | 'awaiting_it_approval'
+  | 'awaiting_manager_approval'
+  | 'awaiting_handover'
+  | 'resolved'
+  | 'rejected'
+  | 'no_action_needed'
+  | 'closed';
+
+export interface TaggedUserRef {
+  userId: string;
+  userName: string;
+  userUsername?: string;
+}
 
 export interface TicketComment {
   id: string;
@@ -78,6 +91,10 @@ export interface Ticket {
   assigneeId?: string; // matches AppUser.id
   assigneeName?: string;
   quotation?: number;
+  assetId?: string | null;
+  assetDeviceId?: string | null;
+  closureReason?: string | null;
+  taggedUsers?: TaggedUserRef[];
   comments: TicketComment[];
   activityLogs: {
     id: string;
@@ -262,7 +279,7 @@ export type HSECategory =
 export type HSEStatus = 'open' | 'escalated' | 'in_progress' | 'rejected' | 'closed';
 
 // Inventory Types
-export type InventoryStatus = 'Stocked' | 'Assigned' | 'Under Repair' | 'Retired' | 'Lost';
+export type InventoryStatus = 'Stocked' | 'Assigned' | 'Under Repair' | 'Retired' | 'Lost' | 'Disposed';
 export type InventoryCategory =
   | 'Laptop'
   | 'Monitor'
@@ -292,8 +309,49 @@ export interface Inventory {
   assignment_scope: 'user' | 'entity' | null;
   location?: string | null;
   attachment?: string | null;
+  disposal_type?: 'salvage' | 'sell' | null;
+  disposed_at?: string | null;
+  stockNodeId?: string;
   created_at: string;
   updated_at: string;
+}
+
+export type AssetTimelineNodeType = 'Stock' | 'Assign' | 'Rotate' | 'Un-Assign' | 'Repair/Maintenance';
+
+export interface AssetTimelineImage {
+  id: string;
+  node_id: string;
+  asset_id: string;
+  file_name: string;
+  file_url?: string;
+  mime_type?: string;
+  file_size?: number;
+  uploaded_by_id?: string;
+  uploaded_by_name?: string;
+  uploaded_at: string;
+}
+
+export interface AssetTimelineNode {
+  id: string;
+  asset_id: string;
+  node_type: AssetTimelineNodeType;
+  title: string;
+  notes?: string | null;
+  from_user_id?: string | null;
+  from_user_name?: string | null;
+  from_location?: string | null;
+  to_user_id?: string | null;
+  to_user_name?: string | null;
+  to_entity?: InventoryEntity | null;
+  to_location?: string | null;
+  assignment_scope?: 'user' | 'entity' | null;
+  ticket_id?: string | null;
+  ticket_category?: TicketType | null;
+  performed_by_id: string;
+  performed_by_name: string;
+  created_at: string;
+  isLatest?: boolean;
+  images?: AssetTimelineImage[];
 }
 
 export interface HSEComment {

@@ -1,21 +1,64 @@
 import { X } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 
-import type { TicketType } from '../../types';
+import type { AppUser, Inventory, TaggedUserRef, TicketType } from '../../types';
 
 import { TICKET_TYPE_OPTIONS } from '../../constants';
+import { UserMentionTextarea } from '../UserMentionTextarea';
 
 interface NewTicketModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: { description: string; justification: string; type: TicketType }) => void;
+  users: AppUser[];
+  currentUser: AppUser;
+  inventory?: Inventory[];
+  onSubmit: (data: {
+    description: string;
+    justification: string;
+    type: TicketType;
+    taggedUserIds?: string[];
+    taggedUsers?: TaggedUserRef[];
+    assetId?: string | null;
+    assetDeviceId?: string | null;
+  }) => void;
 }
 
-export const NewTicketModal: React.FC<NewTicketModalProps> = ({ isOpen, onClose, onSubmit }) => {
+export const NewTicketModal: React.FC<NewTicketModalProps> = ({
+  isOpen,
+  onClose,
+  users,
+  currentUser,
+  inventory = [],
+  onSubmit,
+}) => {
   const [type, setType] = useState<TicketType>('hardware');
   const [justification, setJustification] = useState('');
   const [description, setDescription] = useState('');
+  const [taggedUsers, setTaggedUsers] = useState<TaggedUserRef[]>([]);
+  const [selectedAssetId, setSelectedAssetId] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const taggableUsers = useMemo(() => {
+    const isIT = ['it', 'manager', 'executive'].includes(currentUser.role);
+    const isDeptHead = !!currentUser.isDepartmentHead && !!currentUser.department;
+
+    // Only IT or department heads can raise tickets on behalf of others
+    if (!isIT && !isDeptHead) {
+      return [];
+    }
+
+    const active = users.filter((u) => u.is_active !== 0 && u.id !== currentUser.id);
+    if (isDeptHead && !isIT) {
+      return active.filter((u) => u.department === currentUser.department);
+    }
+    return active;
+  }, [users, currentUser]);
+
+  const prioritizedAssets = useMemo(() => {
+    // Only show the current user's own assigned devices
+    const ownAssets = inventory.filter((a) => a.assigned_user_id === currentUser.id);
+    return ownAssets.sort((a, b) => a.device_id.localeCompare(b.device_id));
+  }, [inventory, currentUser.id]);
 
   if (!isOpen) return null;
 
@@ -39,10 +82,10 @@ export const NewTicketModal: React.FC<NewTicketModalProps> = ({ isOpen, onClose,
       finalJustification = 'N/A - Standard Issue';
     } else if (type === 'maintenance') {
       if (!finalDescription) {
-        setErrorMsg('Software List is required.');
+        setErrorMsg('Maintenance details are required.');
         return;
       }
-      finalJustification = 'N/A - Software Installation';
+      finalJustification = 'N/A - Maintenance Request';
     } else if (type === 'upgrade') {
       if (!finalDescription || !finalJustification) {
         setErrorMsg('What to Upgrade list and Justifications are required.');
@@ -50,17 +93,25 @@ export const NewTicketModal: React.FC<NewTicketModalProps> = ({ isOpen, onClose,
       }
     }
 
+    const chosenAsset = selectedAssetId ? inventory.find((i) => i.id === selectedAssetId) : null;
+
     setErrorMsg(null);
     onSubmit({
       type,
       justification: finalJustification,
       description: finalDescription,
+      taggedUserIds: taggedUsers.map((t) => t.userId),
+      taggedUsers,
+      assetId: chosenAsset ? chosenAsset.id : null,
+      assetDeviceId: chosenAsset ? chosenAsset.device_id : null,
     });
 
     // Reset Form
     setType('hardware');
     setJustification('');
     setDescription('');
+    setTaggedUsers([]);
+    setSelectedAssetId('');
     onClose();
   };
 
@@ -124,67 +175,73 @@ export const NewTicketModal: React.FC<NewTicketModalProps> = ({ isOpen, onClose,
 
             {/* Conditional Fields Based on Type */}
             {(type === 'hardware' || type === 'software') && (
-              <div className="form-group" style={{ marginBottom: 0 }}>
+              <div className="form-group">
                 <label htmlFor="ticket-description-input" className="form-label">
-                  Details / Troubleshooting Specifics
+                  Details / Troubleshooting Specifics (type @ to tag users)
                 </label>
-                <textarea
+                <UserMentionTextarea
                   id="ticket-description-input"
-                  className="form-input"
-                  style={{ minHeight: '5.3125rem', resize: 'vertical' }}
-                  placeholder="Describe specific symptoms or details about this request..."
+                  placeholder="Describe specific symptoms or details about this request... (use @ to tag a department member)"
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={setDescription}
+                  taggedUsers={taggedUsers}
+                  onTaggedUsersChange={setTaggedUsers}
+                  availableUsers={taggableUsers}
                   required
                 />
               </div>
             )}
             {type === 'email' && (
-              <div className="form-group" style={{ marginBottom: 0 }}>
+              <div className="form-group">
                 <label htmlFor="ticket-description-input" className="form-label">
-                  Email Issue Description
+                  Email Issue Description (type @ to tag users)
                 </label>
-                <textarea
+                <UserMentionTextarea
                   id="ticket-description-input"
-                  className="form-input"
-                  style={{ minHeight: '100px', resize: 'vertical' }}
+                  minHeight="100px"
                   placeholder="Describe specific symptoms or details about this request..."
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={setDescription}
+                  taggedUsers={taggedUsers}
+                  onTaggedUsersChange={setTaggedUsers}
+                  availableUsers={taggableUsers}
                   required
                 />
               </div>
             )}
 
             {type === 'maintenance' && (
-              <div className="form-group" style={{ marginBottom: 0 }}>
+              <div className="form-group">
                 <label htmlFor="ticket-description-input" className="form-label">
-                  Details
+                  Maintenance Details (type @ to tag users)
                 </label>
-                <textarea
+                <UserMentionTextarea
                   id="ticket-description-input"
-                  className="form-input"
-                  style={{ minHeight: '100px', resize: 'vertical' }}
-                  placeholder="Enter one software per line..."
+                  minHeight="100px"
+                  placeholder="Describe the maintenance or repair work needed..."
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={setDescription}
+                  taggedUsers={taggedUsers}
+                  onTaggedUsersChange={setTaggedUsers}
+                  availableUsers={taggableUsers}
                   required
                 />
               </div>
             )}
 
             {type === 'installation' && (
-              <div className="form-group" style={{ marginBottom: 0 }}>
+              <div className="form-group">
                 <label htmlFor="ticket-description-input" className="form-label">
-                  Software List
+                  Software List (type @ to tag users)
                 </label>
-                <textarea
+                <UserMentionTextarea
                   id="ticket-description-input"
-                  className="form-input"
-                  style={{ minHeight: '5.3125rem', resize: 'vertical' }}
                   placeholder="Enter one software per line..."
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={setDescription}
+                  taggedUsers={taggedUsers}
+                  onTaggedUsersChange={setTaggedUsers}
+                  availableUsers={taggableUsers}
                   required
                 />
               </div>
@@ -196,18 +253,19 @@ export const NewTicketModal: React.FC<NewTicketModalProps> = ({ isOpen, onClose,
                   <label htmlFor="ticket-description-input" className="form-label">
                     What to Upgrade (List)
                   </label>
-                  <textarea
+                  <UserMentionTextarea
                     id="ticket-description-input"
-                    className="form-input"
-                    style={{ minHeight: '5.3125rem', resize: 'vertical' }}
                     placeholder="Enter items to upgrade, one per line..."
                     value={description}
-                    onChange={(e) => setDescription(e.target.value)}
+                    onChange={setDescription}
+                    taggedUsers={taggedUsers}
+                    onTaggedUsersChange={setTaggedUsers}
+                    availableUsers={taggableUsers}
                     required
                   />
                 </div>
 
-                <div className="form-group" style={{ marginBottom: 0 }}>
+                <div className="form-group">
                   <label htmlFor="ticket-justification-input" className="form-label">
                     Justifications
                   </label>
@@ -224,19 +282,45 @@ export const NewTicketModal: React.FC<NewTicketModalProps> = ({ isOpen, onClose,
               </>
             )}
             {type === 'others' && (
-              <div className="form-group" style={{ marginBottom: 0 }}>
+              <div className="form-group">
                 <label htmlFor="ticket-description-input" className="form-label">
-                  Other Issue Description
+                  Other Issue Description (type @ to tag users)
                 </label>
-                <textarea
+                <UserMentionTextarea
                   id="ticket-description-input"
-                  className="form-input"
-                  style={{ minHeight: '100px', resize: 'vertical' }}
+                  minHeight="100px"
                   placeholder="Describe specific symptoms or details about this request..."
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={setDescription}
+                  taggedUsers={taggedUsers}
+                  onTaggedUsersChange={setTaggedUsers}
+                  availableUsers={taggableUsers}
                   required
                 />
+              </div>
+            )}
+
+            {/* Optional Related Asset / Device Linkage */}
+            {prioritizedAssets.length > 0 && (
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label htmlFor="ticket-asset-select" className="form-label">
+                  Related IT Asset / Device (Optional)
+                </label>
+                <select
+                  id="ticket-asset-select"
+                  className="form-input"
+                  style={{ backgroundColor: 'var(--bg-primary)' }}
+                  value={selectedAssetId}
+                  onChange={(e) => setSelectedAssetId(e.target.value)}
+                >
+                  <option value="">-- No Specific Asset Linked --</option>
+                  {prioritizedAssets.map((asset) => (
+                    <option key={asset.id} value={asset.id}>
+                      {asset.device_id} — {asset.company} {asset.category}
+                      {asset.assigned_user_name ? ` (${asset.assigned_user_name})` : ''}
+                    </option>
+                  ))}
+                </select>
               </div>
             )}
           </div>

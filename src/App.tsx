@@ -6,6 +6,8 @@ import type {
   AdminTicketCategory,
   AdminTicketStatus,
   AppUser,
+  AssetTimelineImage,
+  AssetTimelineNode,
   Inventory,
   InventoryCategory,
   InventoryEntity,
@@ -15,6 +17,7 @@ import type {
   HSEStatus,
   HSETicket,
   Notice,
+  TaggedUserRef,
   Ticket,
   TicketStatus,
   TicketType,
@@ -23,6 +26,7 @@ import type {
 
 import { AdminTicketDetails } from './components/AdminTicketDetails';
 import { AdminTicketList } from './components/AdminTicketList';
+import { AssetDetails } from './components/AssetDetails';
 import { Attendance } from './components/Attendance';
 import { ExternalUserManagement } from './components/ExternalUserManagement';
 import { FactoryUserManagement } from './components/FactoryUserManagement';
@@ -33,7 +37,6 @@ import { AssignInventoryModal } from './components/Modals/AssignInventoryModal';
 import { ChangePasswordModal } from './components/Modals/ChangePasswordModal';
 import { CreateNoticeModal } from './components/Modals/CreateNoticeModal';
 import { EditNoticeModal } from './components/Modals/EditNoticeModal';
-import { InventoryDetailsModal } from './components/Modals/InventoryDetailsModal';
 import { NewAdminTicketModal } from './components/Modals/NewAdminTicketModal';
 import { NewHSETicketModal } from './components/Modals/NewHSETicketModal';
 import { NewTicketModal } from './components/Modals/NewTicketModal';
@@ -41,7 +44,7 @@ import { RegisterInventoryModal } from './components/Modals/RegisterInventoryMod
 import { NonHqUserManagement } from './components/NonHqUserManagement';
 import { PasswordReset } from './components/PasswordReset';
 import { Header } from './components/Sidebar';
-import { TicketDetails } from './components/TicketDetails';
+import { TicketDetails, type TicketStatusUpdateOptions } from './components/TicketDetails';
 import { TicketList } from './components/TicketList';
 import { UserManagement } from './components/UserManagement';
 import { ADMIN_TICKET_STATUS_LABELS, APP_TITLE, HSE_STATUS_LABELS, STATUS_LABELS } from './constants';
@@ -113,6 +116,7 @@ function getSafeFallbackTab(role: UserRole): ActiveTab {
 function pathToTab(pathname: string): {
   tab: ActiveTab;
   ticketId: string | null;
+  assetId: string | null;
   attendanceUserId?: string;
   attendanceView?: 'summary' | 'individual';
 } {
@@ -139,13 +143,23 @@ function pathToTab(pathname: string): {
     inventory: 'inventory',
   };
 
-  if (parts.length === 0) return { tab: 'noticeboard', ticketId: null };
+  if (parts.length === 0) return { tab: 'noticeboard', ticketId: null, assetId: null };
+  if (parts.length === 0) return { tab: 'noticeboard', ticketId: null, assetId: null };
 
   const base = parts[0];
   const ticketId = (base === 'tickets' || base === 'admin-tickets') && parts[1] ? parts[1] : null;
-
+  const assetId = base === 'inventory' && parts[1] ? parts[1] : null;
   if (base === 'tickets' || base === 'admin-tickets') {
-    return { tab: tabMap[base] || 'noticeboard', ticketId };
+    return { tab: tabMap[base] || 'noticeboard', ticketId, assetId: null };
+  }
+
+  if (base === 'inventory') {
+    return { tab: 'inventory', ticketId: null, assetId };
+    return { tab: tabMap[base] || 'noticeboard', ticketId, assetId: null };
+  }
+
+  if (base === 'inventory') {
+    return { tab: 'inventory', ticketId: null, assetId };
   }
 
   if (base === 'attendance' || base === 'factory-attendance') {
@@ -155,23 +169,32 @@ function pathToTab(pathname: string): {
     return {
       tab: tabMap[base] || 'noticeboard',
       ticketId: null,
+      assetId: null,
       attendanceUserId,
       attendanceView: attendanceView || undefined,
     };
   }
 
-  return { tab: tabMap[base] || 'noticeboard', ticketId: null };
+  return { tab: tabMap[base] || 'noticeboard', ticketId: null, assetId: null };
+  return { tab: tabMap[base] || 'noticeboard', ticketId: null, assetId: null };
 }
 
 function tabToPath(
   tab: ActiveTab,
   ticketId?: string | null,
   attendanceView?: 'summary' | 'individual',
-  attendanceUserId?: string
+  attendanceUserId?: string,
+  assetId?: string | null
 ): string {
   const base = `/${tab.replace('_', '-')}`;
   if ((tab === 'tickets' || tab === 'admin_tickets' || tab === 'hse_tickets') && ticketId) {
     return `${base}/${ticketId}`;
+  }
+  if (tab === 'inventory' && assetId) {
+    return `${base}/${assetId}`;
+  }
+  if (tab === 'inventory' && assetId) {
+    return `${base}/${assetId}`;
   }
   if (tab === 'attendance' || tab === 'factory_attendance') {
     const params = new URLSearchParams();
@@ -187,13 +210,15 @@ function App() {
   const getInitialTab = (): {
     tab: ActiveTab;
     ticketId: string | null;
+    assetId: string | null;
     attendanceUserId?: string;
     attendanceView?: 'summary' | 'individual';
   } => {
     if (typeof window !== 'undefined') {
       return pathToTab(window.location.pathname);
     }
-    return { tab: 'noticeboard', ticketId: null };
+    return { tab: 'noticeboard', ticketId: null, assetId: null };
+    return { tab: 'noticeboard', ticketId: null, assetId: null };
   };
 
   const initialTab = getInitialTab();
@@ -239,8 +264,11 @@ function App() {
   // Inventory Tracking state
   const [inventory, setInventory] = useState<Inventory[]>([]);
   const [isRegisterInventoryModalOpen, setIsRegisterInventoryModalOpen] = useState<boolean>(false);
-  const [selectedInventory, setSelectedInventory] = useState<Inventory | null>(null);
+  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(initialTab.assetId);
+  const [assetTimelines, setAssetTimelines] = useState<Record<string, AssetTimelineNode[]>>({});
+  const [assetTimelineLoading, setAssetTimelineLoading] = useState<boolean>(false);
   const [selectedInventoryIdForAssign, setSelectedInventoryIdForAssign] = useState<string | null>(null);
+  const [assignModalMode, setAssignModalMode] = useState<'assign' | 'rotate'>('assign');
   const [invSubTab, setInvSubTab] = useState<'all' | 'stocked' | 'assigned'>('all');
   const [invSearchQuery, setInvSearchQuery] = useState<string>('');
   const [invCompanyFilter, setInvCompanyFilter] = useState<string>('all');
@@ -294,6 +322,8 @@ function App() {
     setActiveTab(tab);
     setSelectedTicketId(tab === 'tickets' ? ticketId || null : null);
     setSelectedAdminTicketId(tab === 'admin_tickets' ? ticketId || null : null);
+    setSelectedAssetId(null);
+    setSelectedAssetId(null);
     if (tab === 'attendance' || tab === 'factory_attendance') {
       setAttendanceViewMode(attendanceView || 'summary');
       setAttendanceSelectedUserId(attendanceUserId);
@@ -304,9 +334,21 @@ function App() {
     const path = tabToPath(tab, ticketId);
     window.history.pushState({}, '', path);
     setActiveTab(tab);
+    setSelectedAssetId(null);
+    setSelectedAssetId(null);
     if (tab === 'tickets') setSelectedTicketId(ticketId);
     if (tab === 'admin_tickets') setSelectedAdminTicketId(ticketId);
     if (tab === 'hse_tickets') setSelectedHSETicketId(ticketId);
+  };
+
+  const navigateToAsset = (assetId: string) => {
+    const path = tabToPath('inventory', null, undefined, undefined, assetId);
+    window.history.pushState({}, '', path);
+    setActiveTab('inventory');
+    setSelectedTicketId(null);
+    setSelectedAdminTicketId(null);
+    setSelectedHSETicketId(null);
+    setSelectedAssetId(assetId);
   };
 
   const navigateBackToList = () => {
@@ -315,6 +357,8 @@ function App() {
     setSelectedTicketId(null);
     setSelectedAdminTicketId(null);
     setSelectedHSETicketId(null);
+    setSelectedAssetId(null);
+    setSelectedAssetId(null);
     if (activeTab === 'attendance' || activeTab === 'factory_attendance') {
       setAttendanceViewMode('summary');
       setAttendanceSelectedUserId(undefined);
@@ -338,6 +382,8 @@ function App() {
       setActiveTab(fallback);
       setSelectedTicketId(null);
       setSelectedAdminTicketId(null);
+      setSelectedAssetId(null);
+      setSelectedAssetId(null);
       setAttendanceViewMode('summary');
       setAttendanceSelectedUserId(undefined);
     }
@@ -393,7 +439,7 @@ function App() {
   // Sync URL with active tab for browser navigation
   useEffect(() => {
     const handlePopState = () => {
-      const { tab, ticketId, attendanceUserId, attendanceView } = pathToTab(window.location.pathname);
+      const { tab, ticketId, assetId, attendanceUserId, attendanceView } = pathToTab(window.location.pathname);
       if (
         !currentUser ||
         canUserAccessTab(
@@ -407,6 +453,8 @@ function App() {
         setActiveTab(tab);
         setSelectedTicketId(tab === 'tickets' ? ticketId : null);
         setSelectedAdminTicketId(tab === 'admin_tickets' ? ticketId : null);
+        setSelectedAssetId(tab === 'inventory' ? assetId : null);
+        setSelectedAssetId(tab === 'inventory' ? assetId : null);
         if (tab === 'attendance' || tab === 'factory_attendance') {
           setAttendanceViewMode(attendanceView || 'summary');
           setAttendanceSelectedUserId(attendanceUserId);
@@ -418,6 +466,8 @@ function App() {
         setActiveTab(fallback);
         setSelectedTicketId(null);
         setSelectedAdminTicketId(null);
+        setSelectedAssetId(null);
+        setSelectedAssetId(null);
         setAttendanceViewMode('summary');
         setAttendanceSelectedUserId(undefined);
       }
@@ -778,16 +828,150 @@ function App() {
       }
     }
 
+    if (selectedAssetId) {
+      const asset = inventory.find((a) => a.id === selectedAssetId);
+      if (asset) {
+        document.title = `${asset.device_id} | ${APP_TITLE}`;
+        return;
+      }
+    }
+
+    if (selectedAssetId) {
+      const asset = inventory.find((a) => a.id === selectedAssetId);
+      if (asset) {
+        document.title = `${asset.device_id} | ${APP_TITLE}`;
+        return;
+      }
+    }
+
     const tabName = activeTab
       .split('_')
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
       .join(' ');
     const adjustedTabName = activeTab === 'noticeboard' ? 'Dashboard' : tabName;
     document.title = `${adjustedTabName} | ${APP_TITLE}`;
-  }, [activeTab, selectedTicketId, selectedAdminTicketId, tickets, adminTickets]);
+  }, [
+    activeTab,
+    selectedTicketId,
+    selectedAdminTicketId,
+    selectedHSETicketId,
+    selectedAssetId,
+    tickets,
+    adminTickets,
+    hseTickets,
+    inventory,
+  ]);
 
   // Find active ticket if viewing details
+  // Find active ticket or asset if viewing details
   const currentTicket = selectedTicketId ? tickets.find((t) => t.id === selectedTicketId) || null : null;
+  const currentAsset = selectedAssetId ? inventory.find((a) => a.id === selectedAssetId) || null : null;
+
+  const buildFallbackTimeline = useCallback(
+    (asset: Inventory): AssetTimelineNode[] => {
+      const nodes: AssetTimelineNode[] = [
+        {
+          id: `atl-stock-${asset.id}`,
+          asset_id: asset.id,
+          node_type: 'Stock',
+          title: 'Registered in Stock',
+          performed_by_id: 'system',
+          performed_by_name: 'IT Inventory',
+          created_at: asset.created_at,
+          images: [],
+        },
+      ];
+
+      if (asset.status === 'Assigned' || asset.assignment_scope === 'entity') {
+        nodes.push({
+          id: `atl-assign-${asset.id}`,
+          asset_id: asset.id,
+          node_type: 'Assign',
+          title:
+            asset.assignment_scope === 'entity'
+              ? `Assigned to ${asset.location || 'Entity Pool'}`
+              : `Assigned to ${asset.assigned_user_name || 'User'}`,
+          to_user_id: asset.assigned_user_id,
+          to_user_name: asset.assigned_user_name,
+          to_entity: asset.entity,
+          to_location: asset.location,
+          assignment_scope: asset.assignment_scope,
+          performed_by_id: 'system',
+          performed_by_name: 'IT Inventory',
+          created_at: asset.updated_at || asset.created_at,
+          images: [],
+        });
+      }
+
+      const resolvedAssetTickets = tickets.filter(
+        (t) => t.assetId === asset.id && (t.status === 'resolved' || t.status === 'closed')
+      );
+      for (const t of resolvedAssetTickets) {
+        nodes.push({
+          id: `atl-tck-${t.id}`,
+          asset_id: asset.id,
+          node_type: 'Repair/Maintenance',
+          title: `Repair/Maintenance — ${t.id}`,
+          notes: t.closureReason || t.description,
+          ticket_id: t.id,
+          ticket_category: t.type,
+          performed_by_id: t.assigneeId || 'it',
+          performed_by_name: t.assigneeName || 'IT Support',
+          created_at: t.updatedAt,
+          images: [],
+        });
+      }
+
+      return nodes.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    },
+    [tickets]
+  );
+
+  // Fetch asset timeline when viewing AssetDetails
+  useEffect(() => {
+    if (!selectedAssetId || !token) return;
+    const asset = inventory.find((a) => a.id === selectedAssetId);
+    if (!asset) return;
+
+    let cancelled = false;
+    const loadTimeline = async () => {
+      setAssetTimelineLoading(true);
+      try {
+        const res = await fetch(`/api/inventory/${selectedAssetId}/timeline`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (!cancelled && Array.isArray(data.nodes || data)) {
+            setAssetTimelines((prev) => ({
+              ...prev,
+              [selectedAssetId]: data.nodes || data,
+            }));
+            return;
+          }
+        }
+      } catch {
+        // Backend endpoint may not be implemented yet; fall back cleanly below
+      } finally {
+        if (!cancelled) setAssetTimelineLoading(false);
+      }
+
+      if (!cancelled) {
+        setAssetTimelines((prev) => {
+          if (prev[selectedAssetId] && prev[selectedAssetId].length > 0) return prev;
+          return {
+            ...prev,
+            [selectedAssetId]: buildFallbackTimeline(asset),
+          };
+        });
+      }
+    };
+
+    loadTimeline();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedAssetId, token, inventory, buildFallbackTimeline]);
 
   const currentAdminTicket = selectedAdminTicketId
     ? adminTickets.find((t) => t.id === selectedAdminTicketId) || null
@@ -920,7 +1104,8 @@ function App() {
     ticketId: string,
     status: TicketStatus,
     actionMessage: string,
-    quotation?: number
+    quotation?: number,
+    options?: TicketStatusUpdateOptions
   ) => {
     if (!token || !currentUser) return;
 
@@ -930,6 +1115,14 @@ function App() {
       return;
     }
 
+    const isClosureModalConfirmed = status === 'resolved' || status === 'rejected' || status === 'no_action_needed';
+    if (!isClosureModalConfirmed) {
+      const confirmMessage = ['Update ticket ', ticketId, ' status to ', STATUS_LABELS[status], '?'].join('');
+      if (!window.confirm(confirmMessage)) {
+        return;
+      }
+    }
+
     try {
       const res = await fetch(`/api/tickets/${ticketId}/status`, {
         method: 'POST',
@@ -937,7 +1130,14 @@ function App() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ status, actionMessage, quotation }),
+        body: JSON.stringify({
+          status,
+          actionMessage,
+          quotation,
+          addToAssetTimeline: options?.addToAssetTimeline,
+          assetId: options?.assetId,
+          closureReason: options?.closureReason,
+        }),
       });
 
       if (!res.ok) throw new Error('Failed to update status');
@@ -954,6 +1154,8 @@ function App() {
         createdAt: new Date().toISOString(),
       };
 
+      const targetTicket = tickets.find((t) => t.id === ticketId);
+
       setTickets((prevTickets) =>
         prevTickets.map((t) => {
           if (t.id !== ticketId) return t;
@@ -962,11 +1164,75 @@ function App() {
             status: result.status,
             updatedAt: result.updatedAt,
             quotation: result.quotation !== undefined ? result.quotation : t.quotation,
+            assetId: options?.assetId !== undefined ? options.assetId : t.assetId,
+            assetDeviceId: options?.assetDeviceId !== undefined ? options.assetDeviceId : t.assetDeviceId,
+            closureReason: options?.closureReason !== undefined ? options.closureReason : t.closureReason,
+            // assetId: options?.assetId !== undefined ? options.assetId : t.assetId,
+            // assetDeviceId: options?.assetDeviceId !== undefined ? options.assetDeviceId : t.assetDeviceId,
+            // closureReason: options?.closureReason !== undefined ? options.closureReason : t.closureReason,
             comments: [...t.comments, newComment],
             activityLogs: [...t.activityLogs, result.newLog],
           };
         })
       );
+
+      // Optimistically append Repair/Maintenance node on the frontend asset timeline when resolved with asset linkage
+      if (status === 'resolved' && options?.addToAssetTimeline && options.assetId && targetTicket) {
+        const assetId = options.assetId;
+        const repairNode: AssetTimelineNode = {
+          id: `atl-repair-${Date.now()}`,
+          asset_id: assetId,
+          node_type: 'Repair/Maintenance',
+          title: `Repair/Maintenance — ${ticketId}`,
+          notes: options.closureReason || actionMessage,
+          ticket_id: ticketId,
+          ticket_category: targetTicket.type,
+          performed_by_id: currentUser.id,
+          performed_by_name: currentUser.name,
+          created_at: result.updatedAt || new Date().toISOString(),
+          images: [],
+        };
+        setAssetTimelines((prev) => {
+          const base =
+            prev[assetId] ||
+            (inventory.find((a) => a.id === assetId)
+              ? buildFallbackTimeline(inventory.find((a) => a.id === assetId)!)
+              : []);
+          return {
+            ...prev,
+            [assetId]: [repairNode, ...base],
+          };
+        });
+      }
+
+      // Optimistically append Repair/Maintenance node on the frontend asset timeline when resolved with asset linkage
+      if (status === 'resolved' && options?.addToAssetTimeline && options.assetId && targetTicket) {
+        const assetId = options.assetId;
+        const repairNode: AssetTimelineNode = {
+          id: `atl-repair-${Date.now()}`,
+          asset_id: assetId,
+          node_type: 'Repair/Maintenance',
+          title: `Repair/Maintenance — ${ticketId}`,
+          notes: options.closureReason || actionMessage,
+          ticket_id: ticketId,
+          ticket_category: targetTicket.type,
+          performed_by_id: currentUser.id,
+          performed_by_name: currentUser.name,
+          created_at: result.updatedAt || new Date().toISOString(),
+          images: [],
+        };
+        setAssetTimelines((prev) => {
+          const base =
+            prev[assetId] ||
+            (inventory.find((a) => a.id === assetId)
+              ? buildFallbackTimeline(inventory.find((a) => a.id === assetId)!)
+              : []);
+          return {
+            ...prev,
+            [assetId]: [repairNode, ...base],
+          };
+        });
+      }
     } catch (err) {
       console.error(err);
       alert('Error updating status. Please try again.');
@@ -1011,7 +1277,15 @@ function App() {
   // Handle edit ticket
   const handleEditTicket = async (
     ticketId: string,
-    data: { description: string; type: TicketType; justification: string }
+    data: {
+      description: string;
+      type: TicketType;
+      justification: string;
+      taggedUserIds?: string[];
+      taggedUsers?: TaggedUserRef[];
+      assetId?: string | null;
+      assetDeviceId?: string | null;
+    }
   ) => {
     if (!token || !currentUser) return;
     try {
@@ -1021,7 +1295,13 @@ function App() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+          description: data.description,
+          type: data.type,
+          justification: data.justification,
+          taggedUserIds: data.taggedUserIds,
+          assetId: data.assetId,
+        }),
       });
 
       if (!res.ok) throw new Error('Failed to edit ticket');
@@ -1035,6 +1315,12 @@ function App() {
             description: data.description,
             type: data.type,
             justification: data.justification,
+            taggedUsers: data.taggedUsers ?? t.taggedUsers,
+            assetId: data.assetId !== undefined ? data.assetId : t.assetId,
+            assetDeviceId: data.assetDeviceId !== undefined ? data.assetDeviceId : t.assetDeviceId,
+            // taggedUsers: data.taggedUsers ?? t.taggedUsers,
+            // assetId: data.assetId !== undefined ? data.assetId : t.assetId,
+            // assetDeviceId: data.assetDeviceId !== undefined ? data.assetDeviceId : t.assetDeviceId,
             updatedAt: result.updatedAt,
             activityLogs: [...t.activityLogs, result.newLog],
           };
@@ -1108,7 +1394,15 @@ function App() {
     }
   };
 
-  const handleCreateTicket = async (data: { description: string; justification: string; type: TicketType }) => {
+  const handleCreateTicket = async (data: {
+    description: string;
+    justification: string;
+    type: TicketType;
+    taggedUserIds?: string[];
+    taggedUsers?: TaggedUserRef[];
+    assetId?: string | null;
+    assetDeviceId?: string | null;
+  }) => {
     if (!token || !currentUser) return;
     try {
       const res = await fetch('/api/tickets', {
@@ -1117,7 +1411,13 @@ function App() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+          description: data.description,
+          justification: data.justification,
+          type: data.type,
+          taggedUserIds: data.taggedUserIds,
+          assetId: data.assetId,
+        }),
       });
 
       if (!res.ok) throw new Error('Failed to raise ticket');
@@ -1125,6 +1425,15 @@ function App() {
 
       setTickets((prevTickets) => [newTicket, ...prevTickets]);
       navigateToTicket('tickets', newTicket.id);
+      const hydratedTicket: Ticket = {
+        ...newTicket,
+        taggedUsers: newTicket.taggedUsers ?? data.taggedUsers,
+        assetId: newTicket.assetId ?? data.assetId ?? null,
+        assetDeviceId: newTicket.assetDeviceId ?? data.assetDeviceId ?? null,
+      };
+
+      setTickets((prevTickets) => [hydratedTicket, ...prevTickets]);
+      navigateToTicket('tickets', hydratedTicket.id);
       setIsCreateModalOpen(false);
     } catch (err) {
       console.error(err);
@@ -2258,6 +2567,17 @@ function App() {
     }
   };
 
+  const appendLocalTimelineNode = (assetId: string, node: AssetTimelineNode) => {
+    setAssetTimelines((prev) => {
+      const existing = prev[assetId];
+      if (!existing) return prev;
+      return {
+        ...prev,
+        [assetId]: [node, ...existing],
+      };
+    });
+  };
+
   // Inventory Tracking handlers
   const handleCreateInventory = async (data: {
     company: string;
@@ -2270,6 +2590,7 @@ function App() {
     assignment_scope: 'user' | 'entity' | null;
     location: string | null;
     attachment: string | null;
+    photos?: File[];
   }) => {
     if (!token || !currentUser) return;
     // Enforce device ID format server-side: HC-Manufacturer-Category-0001
@@ -2310,9 +2631,53 @@ function App() {
       throw new Error(errData.error || 'Failed to register inventory');
     }
 
-    const newInventory = await res.json();
+    const newInventory: Inventory = await res.json();
     setInventory((prevInventory) => [newInventory, ...prevInventory]);
+
+    const initialNodes: AssetTimelineNode[] = [
+      {
+        id: `atl-stock-${newInventory.id}`,
+        asset_id: newInventory.id,
+        node_type: 'Stock',
+        title: 'Registered in Stock',
+        performed_by_id: currentUser.id,
+        performed_by_name: currentUser.name,
+        created_at: newInventory.created_at,
+        images: [],
+      },
+    ];
+    if (newInventory.status === 'Assigned' || newInventory.assignment_scope === 'entity') {
+      initialNodes.unshift({
+        id: `atl-assign-${newInventory.id}`,
+        asset_id: newInventory.id,
+        node_type: 'Assign',
+        title:
+          newInventory.assignment_scope === 'entity'
+            ? `Assigned to ${newInventory.location || 'Entity Pool'}`
+            : `Assigned to ${newInventory.assigned_user_name || 'User'}`,
+        to_user_id: newInventory.assigned_user_id,
+        to_user_name: newInventory.assigned_user_name,
+        to_entity: newInventory.entity,
+        to_location: newInventory.location,
+        assignment_scope: newInventory.assignment_scope,
+        performed_by_id: currentUser.id,
+        performed_by_name: currentUser.name,
+        created_at: new Date().toISOString(),
+        images: [],
+      });
+    }
+    setAssetTimelines((prev) => ({ ...prev, [newInventory.id]: initialNodes }));
     setIsRegisterInventoryModalOpen(false);
+
+    if (data.photos && data.photos.length > 0 && newInventory.stockNodeId) {
+      const dt = new DataTransfer();
+      data.photos.forEach((f) => dt.items.add(f));
+      try {
+        await handleUploadTimelineImages(newInventory.id, newInventory.stockNodeId, dt.files);
+      } catch {
+        /* best-effort */
+      }
+    }
 
     if (newInventory.status === 'Assigned') {
       setInvSubTab('assigned');
@@ -2333,6 +2698,7 @@ function App() {
   ) => {
     if (!token || !currentUser) return;
     try {
+      const prevAsset = inventory.find((a) => a.id === id);
       const res = await fetch(`/api/inventory/${id}`, {
         method: 'PATCH',
         headers: {
@@ -2347,8 +2713,35 @@ function App() {
         throw new Error(errData.error || 'Failed to update inventory');
       }
 
-      const updatedInventory = await res.json();
+      const updatedInventory: Inventory = await res.json();
       setInventory((prevInventory) => prevInventory.map((a) => (a.id === id ? updatedInventory : a)));
+
+      if (prevAsset && prevAsset.status === 'Assigned' && updatedInventory.status === 'Stocked') {
+        appendLocalTimelineNode(id, {
+          id: `atl-unassign-${Date.now()}`,
+          asset_id: id,
+          node_type: 'Un-Assign',
+          title: `Un-Assigned from ${prevAsset.assigned_user_name || prevAsset.location || 'Holder'}`,
+          from_user_id: prevAsset.assigned_user_id,
+          from_user_name: prevAsset.assigned_user_name,
+          from_location: prevAsset.location,
+          performed_by_id: currentUser.id,
+          performed_by_name: currentUser.name,
+          created_at: updatedInventory.updated_at || new Date().toISOString(),
+          images: [],
+        });
+      } else if (prevAsset && patch.status === 'Stocked' && prevAsset.status !== 'Stocked') {
+        appendLocalTimelineNode(id, {
+          id: `atl-stock-${Date.now()}`,
+          asset_id: id,
+          node_type: 'Stock',
+          title: 'Returned to Stock',
+          performed_by_id: currentUser.id,
+          performed_by_name: currentUser.name,
+          created_at: updatedInventory.updated_at || new Date().toISOString(),
+          images: [],
+        });
+      }
     } catch (err) {
       console.error(err);
       const errMsg = err instanceof Error ? err.message : 'Error updating inventory. Please try again.';
@@ -2356,17 +2749,18 @@ function App() {
     }
   };
 
-  const handleAssignInventory = async (
+  const handleAssignOrRotateInventory = async (
     id: string,
     entity: InventoryEntity | null,
     userId: string | null,
     deviceId: string,
     assignmentScope: 'user' | 'entity' | null,
-    location: string | null
+    location: string | null,
+    notes?: string
   ) => {
     if (!token || !currentUser) return;
 
-    const res = await fetch(`/api/inventory/${id}`, {
+    let res: Response | null = await fetch(`/api/inventory/${id}`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -2381,42 +2775,219 @@ function App() {
         device_id: deviceId,
       }),
     });
+    const prevAsset = inventory.find((a) => a.id === id);
+    const isRotate = assignModalMode === 'rotate';
+
+    res = null;
+    if (isRotate) {
+      res = await fetch(`/api/inventory/${id}/rotate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          entity: entity ?? undefined,
+          userId: assignmentScope === 'entity' ? null : userId,
+          assignment_scope: assignmentScope,
+          location,
+          notes,
+        }),
+      });
+      // Graceful fallback while backend /rotate endpoint is not yet implemented
+      if (res.status === 404) {
+        res = null;
+      }
+    }
+
+    if (!res) {
+      res = await fetch(`/api/inventory/${id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          status: assignmentScope === 'entity' ? 'Stocked' : 'Assigned',
+          assigned_user_id: assignmentScope === 'entity' ? null : userId,
+          entity: entity ?? undefined,
+          assignment_scope: assignmentScope,
+          location,
+          device_id: deviceId,
+        }),
+      });
+    }
 
     if (!res.ok) {
       const errData = await res.json();
       throw new Error(errData.error || 'Failed to assign inventory');
+      throw new Error(errData.error || (isRotate ? 'Failed to rotate asset' : 'Failed to assign inventory'));
     }
 
-    const updatedInventory = await res.json();
+    const updatedInventory: Inventory = await res.json();
     setInventory((prevInventory) => prevInventory.map((a) => (a.id === id ? updatedInventory : a)));
+
+    const newTargetName =
+      assignmentScope === 'entity'
+        ? `${location || 'Entity Pool'}${entity ? ` (${entity})` : ''}`
+        : updatedInventory.assigned_user_name || allAssignableUsers.find((u) => u.id === userId)?.name || 'User';
+
+    appendLocalTimelineNode(id, {
+      id: `atl-${isRotate ? 'rotate' : 'assign'}-${Date.now()}`,
+      asset_id: id,
+      node_type: isRotate ? 'Rotate' : 'Assign',
+      title: isRotate
+        ? `Rotated from ${prevAsset?.assigned_user_name || prevAsset?.location || 'Previous Holder'} to ${newTargetName}`
+        : `Assigned to ${newTargetName}`,
+      notes: notes || null,
+      from_user_id: isRotate ? prevAsset?.assigned_user_id : null,
+      from_user_name: isRotate ? prevAsset?.assigned_user_name : null,
+      from_location: isRotate ? prevAsset?.location : null,
+      to_user_id: assignmentScope === 'entity' ? null : userId,
+      to_user_name: assignmentScope === 'entity' ? null : newTargetName,
+      to_entity: entity,
+      to_location: location,
+      assignment_scope: assignmentScope,
+      performed_by_id: currentUser.id,
+      performed_by_name: currentUser.name,
+      created_at: updatedInventory.updated_at || new Date().toISOString(),
+      images: [],
+    });
+
     setSelectedInventoryIdForAssign(null);
   };
 
-  const handleDeleteInventory = async (id: string) => {
+  const handleUploadTimelineImages = async (assetId: string, nodeId: string, files: FileList) => {
     if (!token || !currentUser) return;
+
+    const formData = new FormData();
+    Array.from(files).forEach((file) => formData.append('images', file));
+
+    let uploadedImages: AssetTimelineImage[] | null = null;
     try {
-      const res = await fetch(`/api/inventory/${id}`, {
+      const res = await fetch(`/api/inventory/${assetId}/timeline/${nodeId}/images`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        uploadedImages = Array.isArray(data.images) ? data.images : [data];
+      } else if (res.status !== 404) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to upload image.');
+      }
+    } catch (err) {
+      if (err instanceof Error && !err.message.includes('Failed to fetch')) {
+        throw err;
+      }
+    }
+
+    // Frontend preview fallback when backend endpoint is not yet implemented
+    if (!uploadedImages) {
+      uploadedImages = await Promise.all(
+        Array.from(files).map(
+          (file, idx) =>
+            new Promise<AssetTimelineImage>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () =>
+                resolve({
+                  id: `img-local-${Date.now()}-${idx}`,
+                  node_id: nodeId,
+                  asset_id: assetId,
+                  file_name: file.name,
+                  file_url: reader.result as string,
+                  mime_type: file.type,
+                  file_size: file.size,
+                  uploaded_by_id: currentUser.id,
+                  uploaded_by_name: currentUser.name,
+                  uploaded_at: new Date().toISOString(),
+                });
+              reader.onerror = () => reject(new Error(`Failed to read ${file.name}`));
+              reader.readAsDataURL(file);
+            })
+        )
+      );
+    }
+
+    setAssetTimelines((prev) => ({
+      ...prev,
+      [assetId]: (prev[assetId] || []).map((node) =>
+        node.id === nodeId ? { ...node, images: [...(node.images || []), ...uploadedImages!] } : node
+      ),
+    }));
+  };
+
+  const handleDeleteTimelineImage = async (assetId: string, nodeId: string, imageId: string) => {
+    if (!token) return;
+    try {
+      const res = await fetch(`/api/inventory/${assetId}/timeline/${nodeId}/images/${imageId}`, {
         method: 'DELETE',
         headers: {
           Authorization: `Bearer ${token}`,
         },
       });
+      if (!res.ok && res.status !== 404) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to remove picture.');
+      }
+      setAssetTimelines((prev) => ({
+        ...prev,
+        [assetId]: (prev[assetId] || []).map((node) =>
+          node.id === nodeId ? { ...node, images: (node.images || []).filter((img) => img.id !== imageId) } : node
+        ),
+      }));
+    } catch (err) {
+      console.error(err);
+      alert(err instanceof Error ? err.message : 'Failed to remove picture.');
+    }
+  };
+
+  const handleDisposeInventory = async (id: string, disposalType: 'salvage' | 'sell') => {
+    if (!token || !currentUser) return;
+    try {
+      const res = await fetch(`/api/inventory/${id}/dispose`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ disposalType }),
+      });
 
       if (!res.ok) {
         const errData = await res.json();
-        throw new Error(errData.error || 'Failed to delete inventory');
+        throw new Error(errData.error || 'Failed to dispose inventory');
       }
 
-      setInventory((prevInventory) => prevInventory.filter((a) => a.id !== id));
+      setInventory((prevInventory) =>
+        prevInventory.map((a) =>
+          a.id === id
+            ? {
+                ...a,
+                status: 'Disposed' as InventoryStatus,
+                disposal_type: disposalType,
+                disposed_at: new Date().toISOString(),
+              }
+            : a
+        )
+      );
+      if (selectedAssetId === id) {
+        navigateBackToList();
+      }
     } catch (err) {
       console.error(err);
-      const errMsg = err instanceof Error ? err.message : 'Error deleting inventory. Please try again.';
+      const errMsg = err instanceof Error ? err.message : 'Error disposing inventory. Please try again.';
       alert(errMsg);
     }
   };
 
   const handleViewInventoryDetails = (inventoryItem: Inventory) => {
-    setSelectedInventory(inventoryItem);
+    // setSelectedInventory(inventoryItem);
+    navigateToAsset(inventoryItem.id);
   };
 
   // Loading state skeleton screen
@@ -2472,13 +3043,45 @@ function App() {
             <TicketDetails
               ticket={currentTicket}
               currentUser={currentUser}
+              users={allAssignableUsers}
               itUsers={itUsers}
+              inventory={inventory}
               onBack={navigateBackToList}
               onUpdateStatus={handleUpdateStatus}
               onAssignTicket={handleAssignTicket}
               onAddComment={handleAddComment}
               onEditTicket={handleEditTicket}
               onDeleteTicket={handleDeleteTicket}
+              onOpenAsset={(assetId) => navigateToAsset(assetId)}
+            />
+          ) : currentAsset ? (
+            <AssetDetails
+              asset={currentAsset}
+              timelineNodes={assetTimelines[currentAsset.id] || buildFallbackTimeline(currentAsset)}
+              timelineLoading={assetTimelineLoading}
+              linkedTickets={tickets.filter((t) => t.assetId === currentAsset.id)}
+              users={allAssignableUsers}
+              currentUser={currentUser}
+              onBack={navigateBackToList}
+              onAssignClick={(assetId) => {
+                setAssignModalMode('assign');
+                setSelectedInventoryIdForAssign(assetId);
+              }}
+              onRotateClick={(assetId) => {
+                setAssignModalMode('rotate');
+                setSelectedInventoryIdForAssign(assetId);
+              }}
+              onUnassignClick={(asset) => {
+                if (!window.confirm(`Are you sure you want to un-assign ${asset.device_id}?`)) {
+                  return;
+                }
+                handleUpdateInventory(asset.id, { status: 'Stocked', assigned_user_id: null });
+              }}
+              onStatusChange={(assetId, nextStatus) => handleUpdateInventory(assetId, { status: nextStatus })}
+              onDisposeInventory={handleDisposeInventory}
+              onUploadTimelineImages={handleUploadTimelineImages}
+              onDeleteTimelineImage={handleDeleteTimelineImage}
+              onOpenTicket={(ticketId) => navigateToTicket('tickets', ticketId)}
             />
           ) : activeTab === 'noticeboard' ? (
             <NoticeBoard
@@ -2572,9 +3175,15 @@ function App() {
               onCompanyFilterChange={setInvCompanyFilter}
               onEntityFilterChange={setInvEntityFilter}
               onRegisterClick={() => setIsRegisterInventoryModalOpen(true)}
-              onAssignOpen={(id) => setSelectedInventoryIdForAssign(id)}
+              onAssignOpen={(id) => {
+                setAssignModalMode('assign');
+                setSelectedInventoryIdForAssign(id);
+              }}
+              onRotateOpen={(id) => {
+                setAssignModalMode('rotate');
+                setSelectedInventoryIdForAssign(id);
+              }}
               onUpdateInventory={handleUpdateInventory}
-              onDeleteInventory={handleDeleteInventory}
               onRowClick={handleViewInventoryDetails}
               loading={loading}
             />
@@ -2686,6 +3295,9 @@ function App() {
       <NewTicketModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
+        users={allAssignableUsers}
+        currentUser={currentUser}
+        inventory={inventory}
         onSubmit={handleCreateTicket}
       />
 
@@ -2722,6 +3334,7 @@ function App() {
       )}
 
       {/* Assign Inventory Modal */}
+      {/* Assign / Rotate Inventory Modal */}
       {selectedInventoryIdForAssign && (
         <AssignInventoryModal
           inventoryId={selectedInventoryIdForAssign}
@@ -2729,19 +3342,21 @@ function App() {
           company={inventory.find((i) => i.id === selectedInventoryIdForAssign)?.company ?? ''}
           category={inventory.find((i) => i.id === selectedInventoryIdForAssign)?.category ?? 'Laptop'}
           users={allAssignableUsers}
+          mode={assignModalMode}
+          currentAsset={inventory.find((i) => i.id === selectedInventoryIdForAssign) ?? null}
           isOpen={!!selectedInventoryIdForAssign}
           onClose={() => setSelectedInventoryIdForAssign(null)}
-          onSubmit={handleAssignInventory}
+          onSubmit={handleAssignOrRotateInventory}
         />
       )}
 
-      {/* Inventory Details Modal */}
+      {/* Inventory Details Modal
       <InventoryDetailsModal
         isOpen={selectedInventory !== null}
         onClose={() => setSelectedInventory(null)}
         inventory={selectedInventory}
-        users={allAssignableUsers}
-      />
+        users={allAssignableUsers} */}
+      {/* /> */}
     </div>
   );
 }

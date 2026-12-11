@@ -146,7 +146,7 @@ export const generateDocumentWord = async (params: GenerateWordParams): Promise<
       let newText = text;
       for (const [placeholder, value] of Object.entries(values)) {
         if (newText.includes(placeholder)) {
-          newText = newText.replace(new RegExp(placeholder, 'g'), value);
+          newText = newText.replaceAll(placeholder, value);
           replacedCount++;
         }
       }
@@ -194,10 +194,12 @@ export const generateDocumentWord = async (params: GenerateWordParams): Promise<
 
     const matches: Array<{ start: number; end: number; replacement: string; placeholder: string }> = [];
     for (const [placeholder, replacement] of Object.entries(values)) {
-      const regex = new RegExp(placeholder, 'g');
-      let match: RegExpExecArray | null;
-      while ((match = regex.exec(combinedText)) !== null) {
-        matches.push({ start: match.index, end: match.index + placeholder.length, replacement, placeholder });
+      let searchFrom = 0;
+      while (true) {
+        const matchIndex = combinedText.indexOf(placeholder, searchFrom);
+        if (matchIndex === -1) break;
+        matches.push({ start: matchIndex, end: matchIndex + placeholder.length, replacement, placeholder });
+        searchFrom = matchIndex + placeholder.length;
       }
     }
 
@@ -434,7 +436,7 @@ export const generateDocumentWord = async (params: GenerateWordParams): Promise<
 };
 
 export const downloadWordBlob = (buffer: Uint8Array, fileName: string) => {
-  const blob = new Blob([buffer as any], {
+  const blob = new Blob([buffer as unknown as BlobPart], {
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   });
   const url = URL.createObjectURL(blob);
