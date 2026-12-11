@@ -554,41 +554,45 @@ export const AssetDetails: React.FC<AssetDetailsProps> = ({
               </h2>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6375rem' }}>
-                {!isAssigned && (
-                  <button
-                    id="btn-asset-assign"
-                    type="button"
-                    className="btn btn-primary"
-                    style={{ width: '100%' }}
-                    onClick={() => onAssignClick(asset.id)}
-                  >
-                    <UserCheck size={16} />
-                    Assign Asset
-                  </button>
-                )}
-
-                {isAssigned && (
+                {asset.status !== 'Disposed' && (
                   <>
-                    <button
-                      id="btn-asset-rotate"
-                      type="button"
-                      className="btn btn-primary"
-                      style={{ width: '100%' }}
-                      onClick={() => onRotateClick(asset.id)}
-                    >
-                      <RefreshCw size={16} />
-                      Rotate Asset
-                    </button>
-                    <button
-                      id="btn-asset-unassign"
-                      type="button"
-                      className="btn btn-secondary"
-                      style={{ width: '100%' }}
-                      onClick={() => onUnassignClick(asset)}
-                    >
-                      <CheckCircle2 size={16} />
-                      Un-Assign to Stock
-                    </button>
+                    {!isAssigned && (
+                      <button
+                        id="btn-asset-assign"
+                        type="button"
+                        className="btn btn-primary"
+                        style={{ width: '100%' }}
+                        onClick={() => onAssignClick(asset.id)}
+                      >
+                        <UserCheck size={16} />
+                        Assign Asset
+                      </button>
+                    )}
+
+                    {isAssigned && (
+                      <>
+                        <button
+                          id="btn-asset-rotate"
+                          type="button"
+                          className="btn btn-primary"
+                          style={{ width: '100%' }}
+                          onClick={() => onRotateClick(asset.id)}
+                        >
+                          <RefreshCw size={16} />
+                          Rotate Asset
+                        </button>
+                        <button
+                          id="btn-asset-unassign"
+                          type="button"
+                          className="btn btn-secondary"
+                          style={{ width: '100%' }}
+                          onClick={() => onUnassignClick(asset)}
+                        >
+                          <CheckCircle2 size={16} />
+                          Un-Assign to Stock
+                        </button>
+                      </>
+                    )}
                   </>
                 )}
 

@@ -39,7 +39,9 @@ const router = Router();
 
 // Ensure upload directory exists
 const TIMELINE_UPLOAD_DIR = path.resolve(process.cwd(), 'uploads', 'asset-timeline');
+// eslint-disable-next-line security/detect-non-literal-fs-filename
 if (!fs.existsSync(TIMELINE_UPLOAD_DIR)) {
+// eslint-disable-next-line security/detect-non-literal-fs-filename
   fs.mkdirSync(TIMELINE_UPLOAD_DIR, { recursive: true });
 }
 
@@ -363,6 +365,10 @@ router.put(
         return res.status(404).json({ error: 'Inventory item not found.' });
       }
 
+      if (inventory.status === 'Disposed') {
+        return res.status(409).json({ error: 'Cannot assign a disposed asset.' });
+      }
+
       const assignee = await resolveUserAcrossTables(db, userId);
       if (!assignee) {
         return res.status(400).json({ error: 'User not found or inactive.' });
@@ -434,7 +440,16 @@ router.patch(
         return res.status(404).json({ error: 'Inventory item not found.' });
       }
 
+      if (existing.status === 'Disposed') {
+        return res.status(409).json({ error: 'Disposed items cannot be edited.' });
+      }
+
       const patch = parsed.data;
+
+      if (patch.status === 'Disposed') {
+        return res.status(409).json({ error: 'Use the dispose endpoint to mark an asset as Disposed.' });
+      }
+
       let assigned_user_name = existing.assigned_user_name;
       let assigned_user_id = existing.assigned_user_id;
       let status = patch.status !== undefined ? patch.status : existing.status;
@@ -605,6 +620,25 @@ router.post(
       }
 
       const timestamp = new Date().toISOString();
+
+      // Auto un-assign if currently assigned before disposing
+      if (existing.status === 'Assigned' || existing.assigned_user_id !== null) {
+        await db.run(
+          `UPDATE inventory SET assigned_user_id = NULL, assigned_user_name = NULL, updated_at = ? WHERE id = ?`,
+          [timestamp, inventoryId]
+        );
+        await createTimelineNode(db, {
+          asset_id: inventoryId,
+          node_type: 'Un-Assign',
+          title: `Un-Assigned from ${existing.assigned_user_name || 'User'} before disposal`,
+          from_user_id: existing.assigned_user_id ?? null,
+          from_user_name: existing.assigned_user_name ?? null,
+          from_location: existing.location ?? null,
+          performed_by_id: req.user?.id || 'system',
+          performed_by_name: req.user?.name || 'IT Inventory',
+          created_at: timestamp,
+        });
+      }
 
       await db.run(
         `UPDATE inventory SET status = 'Disposed', disposal_type = ?, disposed_at = ?, updated_at = ? WHERE id = ?`,
@@ -827,6 +861,7 @@ router.post(
       if (!node) {
         // Clean up uploaded file
         try {
+          // eslint-disable-next-line security/detect-non-literal-fs-filename
           fs.unlinkSync(file.path);
         } catch {
           /* best-effort cleanup */
@@ -842,6 +877,7 @@ router.post(
       if (!latest || latest.id !== nodeId) {
         // Clean up uploaded file
         try {
+          // eslint-disable-next-line security/detect-non-literal-fs-filename
           fs.unlinkSync(file.path);
         } catch {
           /* best-effort cleanup */
@@ -891,7 +927,10 @@ router.post(
     } catch (error) {
       // Clean up uploaded file on error
       try {
-        if (file) fs.unlinkSync(file.path);
+        if (file) {
+          // eslint-disable-next-line security/detect-non-literal-fs-filename
+          fs.unlinkSync(file.path);
+        }
       } catch {
         /* best-effort cleanup */
       }
@@ -913,7 +952,8 @@ router.get('/timeline-images/:imageId', authenticateToken, async (req: AuthReque
     }
 
     const filePath = path.resolve(process.cwd(), image.file_path);
-    if (!fs.existsSync(filePath)) {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename
+      if (!fs.existsSync(filePath)) {
       return res.status(404).json({ error: 'Image file not found on server.' });
     }
 
@@ -970,6 +1010,7 @@ router.delete(
       // Delete file from disk
       try {
         const filePath = path.resolve(process.cwd(), image.file_path);
+        // eslint-disable-next-line security/detect-non-literal-fs-filename
         if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
       } catch {
         /* best-effort cleanup */

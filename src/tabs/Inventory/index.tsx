@@ -492,7 +492,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                         )}
                       </td>
                       <td>
-                        {isEditing ? (
+                        {isEditing && item.status !== 'Disposed' ? (
                           <select
                             className="form-input"
                             style={{ width: '100%', height: '38px', backgroundColor: 'var(--bg-primary)' }}
@@ -557,7 +557,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                           </>
                         ) : (
                           <>
-                            {(item.status === 'Stocked' || !item.assigned_user_id) && isIT && (
+                            {(item.status === 'Stocked' || !item.assigned_user_id) && isIT && item.status !== 'Disposed' && (
                               <button
                                 className="btn btn-secondary"
                                 style={{ width: '2.2rem', height: '1.875rem', padding: 0, marginRight: '4px' }}
@@ -570,7 +570,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                                 <Edit size={14} />
                               </button>
                             )}
-                            {(item.status === 'Stocked' || !item.assigned_user_id) && isIT && (
+                            {(item.status === 'Stocked' || !item.assigned_user_id) && isIT && item.status !== 'Disposed' && (
                               <button
                                 className="btn btn-secondary"
                                 style={{ width: '2.2rem', height: '1.875rem', padding: 0 }}

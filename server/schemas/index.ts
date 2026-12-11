@@ -320,7 +320,7 @@ export const updateInventorySchema = z.object({
   details: z.string().min(1).optional(),
   device_id: z.string().min(1).optional(),
   sn_mac_address: z.string().min(1).optional(),
-  status: z.enum(['Stocked', 'Assigned', 'Under Repair', 'Retired', 'Lost']).optional(),
+  status: z.enum(['Stocked', 'Assigned', 'Under Repair', 'Retired', 'Lost', 'Disposed']).optional(),
   assigned_user_id: z.string().nullable().optional(),
   assignment_scope: z.enum(['user', 'entity']).optional().nullable(),
   location: z.string().nullable().optional(),
