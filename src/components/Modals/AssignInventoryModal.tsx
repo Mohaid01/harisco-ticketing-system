@@ -44,6 +44,7 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
   const [assigneeOpen, setAssigneeOpen] = useState(false);
   const [assigneeInput, setAssigneeInput] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [warningMsg, setWarningMsg] = useState<string | null>(null);
   const [isInfrastructure, setIsInfrastructure] = useState(false);
   const [location, setLocation] = useState('');
   const [notes, setNotes] = useState('');
@@ -79,6 +80,23 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
     if (allowedRoles.length > 0 && !allowedRoles.includes(u.role)) return false;
     return matchesAssignee(assigneeInput, u);
   });
+
+  const checkCategoryConflict = (userId: string) => {
+    const conflict = inventory.find(
+      (item) =>
+        item.id !== inventoryId &&
+        item.assigned_user_id === userId &&
+        item.category === category &&
+        item.status === 'Assigned'
+    );
+    if (conflict) {
+      setWarningMsg(
+        `User already has an assigned ${category} (${conflict.device_id}). Each user can only have one device per category.`
+      );
+    } else {
+      setWarningMsg(null);
+    }
+  };
 
   const generatedDeviceId = React.useMemo(() => {
     if (currentAsset?.device_id) return currentAsset.device_id;
@@ -147,6 +165,7 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
         <form onSubmit={handleSubmit}>
           <div className="inv-modal-body">
             {errorMsg && <div className="inv-error-msg">{errorMsg}</div>}
+            {warningMsg && <div className="inv-error-msg">{warningMsg}</div>}
 
             {isRotate && currentAsset && (
               <div
@@ -194,6 +213,7 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
                       if (e.target.checked) {
                         setAssignedUserId(null);
                         setAssigneeInput('');
+                        setWarningMsg(null);
                       }
                     }}
                     className="form-checkbox"
@@ -210,12 +230,13 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
                   id="assign-inventory-entity-select"
                   className="form-input inv-select-primary-bg"
                   value={entity ?? ''}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setEntity(val ? (val as InventoryEntity) : null);
-                    setAssignedUserId(null);
-                    setAssigneeInput('');
-                  }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEntity(val ? (val as InventoryEntity) : null);
+                      setAssignedUserId(null);
+                      setAssigneeInput('');
+                      setWarningMsg(null);
+                    }}
                   required={isInfrastructure}
                 >
                   <option value="">-- Select Entity --</option>
@@ -258,7 +279,10 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
                       onChange={(e) => {
                         const val = e.target.value;
                         setAssigneeInput(val);
-                        if (!val) setAssignedUserId(null);
+                        if (!val) {
+                          setAssignedUserId(null);
+                          setWarningMsg(null);
+                        }
                         setAssigneeOpen(true);
                       }}
                       onFocus={() => setAssigneeOpen(true)}
@@ -278,6 +302,7 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
                                 setAssignedUserId(u.id);
                                 setAssigneeInput(`${u.name} (${formatEmployeeCode(u.username || u.id)})`);
                                 setAssigneeOpen(false);
+                                checkCategoryConflict(u.id);
                               }}
                             >
                               {u.name} ({formatEmployeeCode(u.username || u.id)})
