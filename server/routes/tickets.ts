@@ -32,6 +32,23 @@ import { createTimelineNode } from './inventory.ts';
 
 const router = Router();
 
+// Resolve a user's department across all user tables that have the column
+async function resolveUserDepartment(db: ReturnType<typeof getDb>, userId: string): Promise<string | null> {
+  const tables = ['factory_users', 'external_users', 'field_users', 'non_hq_users'];
+  for (const table of tables) {
+    try {
+      const row = await db.get<{ department: string | null }>(
+        `SELECT department FROM ${table} WHERE id = ?`,
+        [userId]
+      );
+      if (row) return row.department ?? null;
+    } catch {
+      // Table may not have the column / may not exist yet; try next
+    }
+  }
+  return null;
+}
+
 // GET /api/tickets/stream
 router.get('/stream', authenticateToken, (req: AuthRequest, res: Response) => {
   res.setHeader('Content-Type', 'text/event-stream');
@@ -207,7 +224,7 @@ router.post(
       // Persist tagged users
       if (taggedUserIds && taggedUserIds.length > 0) {
         // Permission check: only IT or department heads can raise tickets on behalf of others
-        const isIT = ['it', 'manager', 'executive'].includes(req.user?.role || '');
+        const isIT = req.user?.role === 'it';
         const isDeptHead = !!req.user?.isDepartmentHead && !!req.user?.department;
 
         if (!isIT && !isDeptHead) {
@@ -215,10 +232,10 @@ router.post(
         }
 
         for (const uid of taggedUserIds) {
-          // Department heads can only tag employees in their department
+          // Department heads can only tag employees in their own department
           if (isDeptHead && !isIT) {
-            const taggedUser = await db.get<{ department: string }>('SELECT department FROM users WHERE id = ?', [uid]);
-            if (!taggedUser || taggedUser.department !== req.user?.department) {
+            const taggedUserDept = await resolveUserDepartment(db, uid);
+            if (!taggedUserDept || taggedUserDept !== req.user?.department) {
               return res
                 .status(403)
                 .json({ error: 'Department heads can only tag employees in their own department.' });

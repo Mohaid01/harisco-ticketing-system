@@ -204,59 +204,61 @@ export const UserMentionTextarea: React.FC<UserMentionTextareaProps> = ({
           gap: '0.35rem',
         }}
       >
-        <div style={{ position: 'relative' }}>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            style={{ padding: '0.24rem 0.55rem', fontSize: '0.75rem' }}
-            onClick={() => setPickerOpen((prev) => !prev)}
-          >
-            <AtSign size={12} />
-            Tag User (On Behalf Of)
-          </button>
+        {availableUsers.length > 0 && (
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ padding: '0.24rem 0.55rem', fontSize: '0.75rem' }}
+              onClick={() => setPickerOpen((prev) => !prev)}
+            >
+              <AtSign size={12} />
+              Tag User (On Behalf Of)
+            </button>
 
-          {pickerOpen && (
-            <div className="ticket-mention-dropdown" style={{ minWidth: '17rem', padding: '0.35rem' }}>
-              <input
-                type="text"
-                className="form-input"
-                style={{ height: '32px', fontSize: '0.8rem', marginBottom: '0.3rem' }}
-                placeholder="Search user name or code..."
-                value={pickerSearch}
-                onChange={(e) => setPickerSearch(e.target.value)}
-                autoFocus
-              />
-              <div style={{ maxHeight: '9rem', overflowY: 'auto' }}>
-                {filteredPickerUsers.length === 0 ? (
-                  <div style={{ padding: '0.45rem', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                    No matching users available.
-                  </div>
-                ) : (
-                  filteredPickerUsers.slice(0, 12).map((u) => (
-                    <div
-                      key={u.id}
-                      className="ticket-mention-option"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        handlePickerSelect(u);
-                      }}
-                    >
-                      <span>
-                        {u.name}{' '}
-                        <span style={{ color: 'var(--text-secondary)', fontSize: '0.74rem' }}>
-                          ({formatEmployeeCode(u.username || u.id)})
-                        </span>
-                      </span>
-                      {u.department && (
-                        <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{u.department}</span>
-                      )}
+            {pickerOpen && (
+              <div className="ticket-mention-dropdown" style={{ minWidth: '17rem', padding: '0.35rem' }}>
+                <input
+                  type="text"
+                  className="form-input"
+                  style={{ height: '32px', fontSize: '0.8rem', marginBottom: '0.3rem' }}
+                  placeholder="Search user name or code..."
+                  value={pickerSearch}
+                  onChange={(e) => setPickerSearch(e.target.value)}
+                  autoFocus
+                />
+                <div style={{ maxHeight: '9rem', overflowY: 'auto' }}>
+                  {filteredPickerUsers.length === 0 ? (
+                    <div style={{ padding: '0.45rem', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                      No matching users available.
                     </div>
-                  ))
-                )}
+                  ) : (
+                    filteredPickerUsers.slice(0, 12).map((u) => (
+                      <div
+                        key={u.id}
+                        className="ticket-mention-option"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          handlePickerSelect(u);
+                        }}
+                      >
+                        <span>
+                          {u.name}{' '}
+                          <span style={{ color: 'var(--text-secondary)', fontSize: '0.74rem' }}>
+                            ({formatEmployeeCode(u.username || u.id)})
+                          </span>
+                        </span>
+                        {u.department && (
+                          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{u.department}</span>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
         {taggedUsers.map((tag) => (
           <span key={tag.userId} className="ticket-mention-pill">
