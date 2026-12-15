@@ -54,11 +54,21 @@ export const NewTicketModal: React.FC<NewTicketModalProps> = ({
     return active;
   }, [users, currentUser]);
 
+  // Only one user can be tagged at a time
+  const canTagMore = taggedUsers.length < 1;
+  const availableForTagging = canTagMore ? taggableUsers : [];
+
+  const handleTaggedUsersChange = (users: TaggedUserRef[]) => {
+    if (users.length > 1) return;
+    setTaggedUsers(users);
+  };
+
   const prioritizedAssets = useMemo(() => {
-    // Only show the current user's own assigned devices
-    const ownAssets = inventory.filter((a) => a.assigned_user_id === currentUser.id);
+    // Show devices assigned to the tagged user (on behalf), else current user's own devices
+    const targetUserId = taggedUsers[0]?.userId ?? currentUser.id;
+    const ownAssets = inventory.filter((a) => a.assigned_user_id === targetUserId);
     return ownAssets.sort((a, b) => a.device_id.localeCompare(b.device_id));
-  }, [inventory, currentUser.id]);
+  }, [inventory, currentUser.id, taggedUsers]);
 
   if (!isOpen) return null;
 
@@ -185,8 +195,8 @@ export const NewTicketModal: React.FC<NewTicketModalProps> = ({
                   value={description}
                   onChange={setDescription}
                   taggedUsers={taggedUsers}
-                  onTaggedUsersChange={setTaggedUsers}
-                  availableUsers={taggableUsers}
+              onTaggedUsersChange={handleTaggedUsersChange}
+              availableUsers={availableForTagging}
                   required
                 />
               </div>
@@ -203,8 +213,8 @@ export const NewTicketModal: React.FC<NewTicketModalProps> = ({
                   value={description}
                   onChange={setDescription}
                   taggedUsers={taggedUsers}
-                  onTaggedUsersChange={setTaggedUsers}
-                  availableUsers={taggableUsers}
+              onTaggedUsersChange={handleTaggedUsersChange}
+              availableUsers={availableForTagging}
                   required
                 />
               </div>
@@ -222,8 +232,8 @@ export const NewTicketModal: React.FC<NewTicketModalProps> = ({
                   value={description}
                   onChange={setDescription}
                   taggedUsers={taggedUsers}
-                  onTaggedUsersChange={setTaggedUsers}
-                  availableUsers={taggableUsers}
+              onTaggedUsersChange={handleTaggedUsersChange}
+              availableUsers={availableForTagging}
                   required
                 />
               </div>
@@ -240,8 +250,8 @@ export const NewTicketModal: React.FC<NewTicketModalProps> = ({
                   value={description}
                   onChange={setDescription}
                   taggedUsers={taggedUsers}
-                  onTaggedUsersChange={setTaggedUsers}
-                  availableUsers={taggableUsers}
+              onTaggedUsersChange={handleTaggedUsersChange}
+              availableUsers={availableForTagging}
                   required
                 />
               </div>
@@ -293,8 +303,8 @@ export const NewTicketModal: React.FC<NewTicketModalProps> = ({
                   value={description}
                   onChange={setDescription}
                   taggedUsers={taggedUsers}
-                  onTaggedUsersChange={setTaggedUsers}
-                  availableUsers={taggableUsers}
+              onTaggedUsersChange={handleTaggedUsersChange}
+              availableUsers={availableForTagging}
                   required
                 />
               </div>
