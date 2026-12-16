@@ -21,6 +21,7 @@ interface RegisterInventoryModalProps {
     assignment_scope: 'user' | 'entity' | null;
     location: string | null;
     attachment: string | null;
+    photos?: File[];
   }) => Promise<void>;
 }
 
@@ -40,7 +41,7 @@ export const RegisterInventoryModal: React.FC<RegisterInventoryModalProps> = ({
   const [assigneeOpen, setAssigneeOpen] = useState(false);
   const [assigneeInput, setAssigneeInput] = useState('');
   const [attachment, setAttachment] = useState<string | null>(null);
-  const [attachmentFileName, setAttachmentFileName] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<File[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isInfrastructure, setIsInfrastructure] = useState(false);
   const [location, setLocation] = useState('');
@@ -84,22 +85,7 @@ export const RegisterInventoryModal: React.FC<RegisterInventoryModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleAttachmentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const maxSizeMB = 10;
-    if (file.size > maxSizeMB * 1024 * 1024) {
-      setErrorMsg(`Attachment size must be less than ${maxSizeMB}MB.`);
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      setAttachment(reader.result as string);
-      setAttachmentFileName(file.name);
-      setErrorMsg(null);
-    };
-    reader.readAsDataURL(file);
-  };
+  if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -160,6 +146,7 @@ export const RegisterInventoryModal: React.FC<RegisterInventoryModalProps> = ({
         assignment_scope: isInfrastructure ? 'entity' : 'user',
         location: isInfrastructure ? location.trim() : null,
         attachment,
+        photos,
       });
 
       setCompany('');
@@ -171,7 +158,7 @@ export const RegisterInventoryModal: React.FC<RegisterInventoryModalProps> = ({
       setAssigneeInput('');
       setLocation('');
       setAttachment(null);
-      setAttachmentFileName(null);
+      setPhotos([]);
       setIsInfrastructure(false);
       onClose();
     } catch (err) {
@@ -279,16 +266,17 @@ export const RegisterInventoryModal: React.FC<RegisterInventoryModalProps> = ({
 
               <div className="form-group inv-span-2">
                 <label htmlFor="inventory-attachment-input" className="form-label">
-                  Attachment (Optional)
+                  Attachments (Optional, multiple)
                 </label>
                 <input
                   id="inventory-attachment-input"
                   type="file"
                   className="form-input"
-                  accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"
-                  onChange={handleAttachmentChange}
+                  accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
+                  multiple
+                  onChange={(e) => setPhotos(Array.from(e.target.files || []))}
                 />
-                {attachmentFileName && <span className="inv-attachment-filename">{attachmentFileName}</span>}
+                {photos.length > 0 && <span className="inv-attachment-filename">{photos.length} file(s) selected</span>}
               </div>
             </div>
 

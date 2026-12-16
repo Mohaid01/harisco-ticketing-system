@@ -212,6 +212,57 @@ export async function initDb() {
     logger.error('Failed to migrate tickets type constraint:', err);
   }
 
+  // MIGRATION: Update 'status' CHECK constraint for EXISTING databases
+  // Add 'resolved', 'rejected', 'no_action_needed' while preserving legacy 'closed'
+  try {
+    const ticketTable = await db.get<{ sql: string }>(
+      "SELECT sql FROM sqlite_master WHERE type='table' AND name='tickets'"
+    );
+
+    if (
+      ticketTable?.sql &&
+      (!ticketTable.sql.includes("'resolved'") ||
+        !ticketTable.sql.includes("'rejected'") ||
+        !ticketTable.sql.includes("'no_action_needed'"))
+    ) {
+      await db.exec(`
+      PRAGMA foreign_keys=OFF;
+      BEGIN TRANSACTION;
+
+      CREATE TABLE tickets_new (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL,
+        type TEXT CHECK(type IN ('hardware', 'software', 'maintenance', 'upgrade', 'email', 'installation', 'others')) NOT NULL,
+        status TEXT CHECK(status IN ('open', 'awaiting_it_approval', 'awaiting_manager_approval', 'awaiting_handover', 'resolved', 'rejected', 'no_action_needed', 'closed')) NOT NULL,
+        justification TEXT NOT NULL,
+        createdAt TEXT NOT NULL,
+        updatedAt TEXT NOT NULL,
+        reporterId TEXT NOT NULL,
+        reporterName TEXT NOT NULL,
+        reporterEmail TEXT NOT NULL,
+        assigneeId TEXT,
+        assigneeName TEXT,
+        quotation REAL,
+        asset_id TEXT,
+        closure_reason TEXT
+      );
+
+      INSERT INTO tickets_new SELECT id, title, description, type, status, justification, createdAt, updatedAt, reporterId, reporterName, reporterEmail, assigneeId, assigneeName, quotation, NULL, NULL FROM tickets;
+      DROP TABLE tickets;
+      ALTER TABLE tickets_new RENAME TO tickets;
+
+      COMMIT;
+      PRAGMA foreign_keys=ON;
+    `);
+      logger.info(
+        'Migrated tickets table status CHECK constraint to include resolved, rejected, and no_action_needed.'
+      );
+    }
+  } catch (err) {
+    logger.error('Failed to migrate tickets status constraint:', err);
+  }
+
   try {
     await db.exec('ALTER TABLE users ADD COLUMN needsPasswordReset INTEGER DEFAULT 1');
   } catch {
@@ -618,7 +669,7 @@ export async function initDb() {
       details TEXT NOT NULL,
       device_id TEXT NOT NULL UNIQUE,
       sn_mac_address TEXT NOT NULL UNIQUE,
-      status TEXT NOT NULL DEFAULT 'Stocked' CHECK(status IN ('Stocked','Assigned','Under Repair','Retired','Lost')),
+      status TEXT NOT NULL DEFAULT 'Stocked' CHECK(status IN ('Stocked','Assigned','Under Repair','Retired','Lost','Disposed')),
       assigned_user_id TEXT,
       assigned_user_name TEXT,
       assignment_scope TEXT CHECK(assignment_scope IN ('user','entity')),
@@ -639,6 +690,8 @@ export async function initDb() {
       assignment_scope: 'TEXT',
       location: 'TEXT',
       attachment: 'TEXT',
+      disposal_type: 'TEXT',
+      disposed_at: 'TEXT',
     };
     for (const [colName, colType] of Object.entries(requiredCols)) {
       if (!colNames.includes(colName)) {
@@ -672,12 +725,12 @@ export async function initDb() {
         CREATE TABLE inventory_new (
           id TEXT PRIMARY KEY,
           company TEXT NOT NULL,
-          entity TEXT CHECK(entity IN ('HQ','Factory','External')),
-          category TEXT NOT NULL CHECK(category IN ('Laptop','Monitor','Mouse','Keyboard','Printer','Mobile')),
+          entity TEXT CHECK(entity IN ('HQ','Factory','External','Others')),
+          category TEXT NOT NULL CHECK(category IN ('Laptop','Monitor','Mouse','Keyboard','Printer','Mobile','AccessPoint','Switch','Router','IPPhones','DoorLocks','Charger')),
           details TEXT NOT NULL,
           device_id TEXT NOT NULL UNIQUE,
           sn_mac_address TEXT NOT NULL UNIQUE,
-          status TEXT NOT NULL DEFAULT 'Stocked' CHECK(status IN ('Stocked','Assigned','Under Repair','Retired','Lost')),
+          status TEXT NOT NULL DEFAULT 'Stocked' CHECK(status IN ('Stocked','Assigned','Under Repair','Retired','Lost','Disposed')),
           assigned_user_id TEXT,
           assigned_user_name TEXT,
           attachment TEXT,
@@ -688,7 +741,7 @@ export async function initDb() {
       await db.exec(`
         INSERT INTO inventory_new (id, company, entity, category, details, device_id, sn_mac_address, status, assigned_user_id, assigned_user_name, attachment, created_at, updated_at)
         SELECT id, company,
-          CASE WHEN entity IN ('HQ','Factory','External') THEN entity ELSE NULL END,
+          CASE WHEN entity IN ('HQ','Factory','External','Others') THEN entity ELSE NULL END,
           category, details, device_id, sn_mac_address, status, assigned_user_id, assigned_user_name, attachment, created_at, updated_at
         FROM inventory;
       `);
@@ -699,7 +752,57 @@ export async function initDb() {
       logger.info('inventory entity column migrated to allow NULL.');
     }
   } catch (err) {
-    logger.error('Failed to migrate inventory entity column to NULL:', err);
+    logger.error(
+      'Failed to migrate inventory entity column to NULL:',
+      err instanceof Error ? err.message : String(err)
+    );
+  }
+
+  // MIGRATION: Update 'status' CHECK constraint for EXISTING databases
+  // Add 'Disposed' status to inventory
+  try {
+    const inventoryTable = await db.get<{ sql: string }>(
+      "SELECT sql FROM sqlite_master WHERE type='table' AND name='inventory'"
+    );
+
+    if (inventoryTable?.sql && !inventoryTable.sql.includes("'Disposed'")) {
+      await db.exec(`
+      PRAGMA foreign_keys=OFF;
+      BEGIN TRANSACTION;
+
+      CREATE TABLE inventory_new (
+        id TEXT PRIMARY KEY,
+        company TEXT NOT NULL,
+        entity TEXT CHECK(entity IN ('HQ','Factory','External','Others')),
+        category TEXT NOT NULL CHECK(category IN ('Laptop','Monitor','Mouse','Keyboard','Printer','Mobile','AccessPoint','Switch','Router','IPPhones','DoorLocks','Charger')),
+        details TEXT NOT NULL,
+        device_id TEXT NOT NULL UNIQUE,
+        sn_mac_address TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL DEFAULT 'Stocked' CHECK(status IN ('Stocked','Assigned','Under Repair','Retired','Lost','Disposed')),
+        assigned_user_id TEXT,
+        assigned_user_name TEXT,
+        assignment_scope TEXT CHECK(assignment_scope IN ('user','entity')),
+        location TEXT,
+        attachment TEXT,
+        disposal_type TEXT,
+        disposed_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      INSERT INTO inventory_new (id, company, entity, category, details, device_id, sn_mac_address, status, assigned_user_id, assigned_user_name, assignment_scope, location, attachment, disposal_type, disposed_at, created_at, updated_at)
+      SELECT id, company, entity, category, details, device_id, sn_mac_address, status, assigned_user_id, assigned_user_name, assignment_scope, location, attachment, NULL, NULL, created_at, updated_at
+      FROM inventory;
+      DROP TABLE inventory;
+      ALTER TABLE inventory_new RENAME TO inventory;
+
+      COMMIT;
+      PRAGMA foreign_keys=ON;
+    `);
+      logger.info('Migrated inventory status CHECK constraint to include Disposed.');
+    }
+  } catch (err) {
+    logger.error('Failed to migrate inventory status constraint:', err instanceof Error ? err.message : String(err));
   }
 
   // Backfill empty or invalid entity values to NULL
@@ -739,6 +842,175 @@ export async function initDb() {
     logger.info('Migrated inventory manufacturer (company) to uppercase.');
   } catch (err) {
     logger.error('Failed to migrate inventory manufacturer to uppercase:', err);
+  }
+
+  // Create Asset Timeline Nodes table
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS asset_timeline_nodes (
+      id TEXT PRIMARY KEY,
+      asset_id TEXT NOT NULL,
+      node_type TEXT NOT NULL CHECK(node_type IN ('Stock','Assign','Rotate','Un-Assign','Repair/Maintenance')),
+      title TEXT NOT NULL,
+      notes TEXT,
+      from_user_id TEXT,
+      from_user_name TEXT,
+      from_location TEXT,
+      to_user_id TEXT,
+      to_user_name TEXT,
+      to_entity TEXT,
+      to_location TEXT,
+      assignment_scope TEXT CHECK(assignment_scope IN ('user','entity')),
+      ticket_id TEXT,
+      ticket_category TEXT,
+      performed_by_id TEXT NOT NULL,
+      performed_by_name TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `);
+
+  await db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_asset_timeline_asset_created ON asset_timeline_nodes(asset_id, created_at DESC)'
+  );
+
+  // Self-healing migration: add missing columns to existing asset_timeline_nodes tables
+  try {
+    const timelineNodeCols = await db.all<{ name: string }[]>('PRAGMA table_info(asset_timeline_nodes)');
+    const timelineNodeColNames = timelineNodeCols.map((c) => c.name);
+    const requiredTimelineNodeCols: Record<string, string> = {
+      notes: 'TEXT',
+      from_user_id: 'TEXT',
+      from_user_name: 'TEXT',
+      from_location: 'TEXT',
+      to_user_id: 'TEXT',
+      to_user_name: 'TEXT',
+      to_entity: 'TEXT',
+      to_location: 'TEXT',
+      assignment_scope: 'TEXT',
+      ticket_id: 'TEXT',
+      ticket_category: 'TEXT',
+    };
+    for (const [colName, colType] of Object.entries(requiredTimelineNodeCols)) {
+      if (!timelineNodeColNames.includes(colName)) {
+        await db.exec(`ALTER TABLE asset_timeline_nodes ADD COLUMN ${colName} ${colType}`);
+      }
+    }
+  } catch {
+    // Table may not exist yet or already has all columns
+  }
+
+  // Create Asset Timeline Images table
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS asset_timeline_images (
+      id TEXT PRIMARY KEY,
+      node_id TEXT NOT NULL,
+      asset_id TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      file_path TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      file_size INTEGER NOT NULL,
+      uploaded_by_id TEXT NOT NULL,
+      uploaded_by_name TEXT NOT NULL,
+      uploaded_at TEXT NOT NULL
+    )
+  `);
+
+  await db.exec('CREATE INDEX IF NOT EXISTS idx_asset_timeline_images_node ON asset_timeline_images(node_id)');
+
+  // Create Ticket Tagged Users table
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS ticket_tagged_users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ticket_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      user_name TEXT NOT NULL,
+      user_username TEXT,
+      UNIQUE(ticket_id, user_id)
+    )
+  `);
+
+  await db.exec('CREATE INDEX IF NOT EXISTS idx_ticket_tagged_users_ticket ON ticket_tagged_users(ticket_id)');
+  await db.exec('CREATE INDEX IF NOT EXISTS idx_ticket_tagged_users_user ON ticket_tagged_users(user_id)');
+
+  // Self-healing migration: add asset_id and closure_reason columns to tickets table
+  try {
+    const ticketCols = await db.all<{ name: string }[]>('PRAGMA table_info(tickets)');
+    const ticketColNames = ticketCols.map((c) => c.name);
+    const requiredTicketCols: Record<string, string> = {
+      asset_id: 'TEXT',
+      closure_reason: 'TEXT',
+    };
+    for (const [colName, colType] of Object.entries(requiredTicketCols)) {
+      if (!ticketColNames.includes(colName)) {
+        await db.exec(`ALTER TABLE tickets ADD COLUMN ${colName} ${colType}`);
+      }
+    }
+  } catch {
+    // Table may not exist yet or already has all columns
+  }
+
+  // Startup backfill: create initial Stock/Assign timeline nodes for existing inventory with no timeline nodes
+  try {
+    const assetsWithoutTimeline = await db.all<
+      {
+        id: string;
+        status: string;
+        assigned_user_id: string | null;
+        assigned_user_name: string | null;
+        assignment_scope: string | null;
+        location: string | null;
+        entity: string | null;
+        created_at: string;
+        updated_at: string;
+      }[]
+    >(
+      `SELECT i.id, i.status, i.assigned_user_id, i.assigned_user_name, i.assignment_scope, i.location, i.entity, i.created_at, i.updated_at
+       FROM inventory i
+       WHERE NOT EXISTS (SELECT 1 FROM asset_timeline_nodes a WHERE a.asset_id = i.id)`
+    );
+
+    for (const asset of assetsWithoutTimeline) {
+      const timestamp = asset.created_at || new Date().toISOString();
+
+      await db.run(
+        `INSERT INTO asset_timeline_nodes (
+          id, asset_id, node_type, title, performed_by_id, performed_by_name, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [`atl-stock-${asset.id}`, asset.id, 'Stock', 'Registered in Stock', 'system', 'IT Inventory', timestamp]
+      );
+
+      if (asset.status === 'Assigned' || asset.assignment_scope === 'entity') {
+        const assignTitle =
+          asset.assignment_scope === 'entity'
+            ? `Assigned to ${asset.location || 'Entity Pool'}`
+            : `Assigned to ${asset.assigned_user_name || 'User'}`;
+
+        await db.run(
+          `INSERT INTO asset_timeline_nodes (
+            id, asset_id, node_type, title, to_user_id, to_user_name, to_entity, to_location, assignment_scope, performed_by_id, performed_by_name, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            `atl-assign-${asset.id}`,
+            asset.id,
+            'Assign',
+            assignTitle,
+            asset.assigned_user_id ?? null,
+            asset.assigned_user_name ?? null,
+            asset.entity ?? null,
+            asset.location ?? null,
+            asset.assignment_scope ?? null,
+            'system',
+            'IT Inventory',
+            asset.updated_at || timestamp,
+          ]
+        );
+      }
+    }
+
+    if (assetsWithoutTimeline.length > 0) {
+      logger.info(`Backfilled initial timeline nodes for ${assetsWithoutTimeline.length} existing inventory asset(s).`);
+    }
+  } catch (err) {
+    logger.error('Failed to backfill initial asset timeline nodes:', err instanceof Error ? err.message : String(err));
   }
 
   // Create Factory Attendance Logs Table

@@ -82,6 +82,8 @@ export interface DbTicket {
   assigneeId: string | null;
   assigneeName: string | null;
   quotation: number | null;
+  asset_id: string | null;
+  closure_reason: string | null;
 }
 
 export interface DbComment {
@@ -104,7 +106,7 @@ export interface DbActivityLog {
   performedByRole: string;
 }
 
-export type InventoryStatus = 'Stocked' | 'Assigned' | 'Under Repair' | 'Retired' | 'Lost';
+export type InventoryStatus = 'Stocked' | 'Assigned' | 'Under Repair' | 'Retired' | 'Lost' | 'Disposed';
 export type InventoryCategory =
   | 'Laptop'
   | 'Monitor'
@@ -134,8 +136,11 @@ export interface DbInventory {
   assignment_scope: 'user' | 'entity' | null;
   location: string | null;
   attachment: string | null;
-  created_at: string;
+  disposal_type: 'salvage' | 'sell' | null;
+  disposed_at: string | null;
+  stockNodeId?: string;
   updated_at: string;
+  created_at: string;
 }
 
 export interface CreateInventoryRequestBody {
@@ -179,11 +184,102 @@ export interface InventoryResponse {
   assignment_scope: 'user' | 'entity' | null;
   location: string | null;
   attachment: string | null;
-  created_at: string;
+  disposal_type: 'salvage' | 'sell' | null;
+  disposed_at: string | null;
+  stockNodeId?: string;
   updated_at: string;
+  created_at: string;
 }
 
 export type InventoriesResponse = InventoryResponse[];
+
+// Asset Timeline Types
+export type AssetTimelineNodeType = 'Stock' | 'Assign' | 'Rotate' | 'Un-Assign' | 'Repair/Maintenance';
+
+export interface DbAssetTimelineNode {
+  id: string;
+  asset_id: string;
+  node_type: AssetTimelineNodeType;
+  title: string;
+  notes?: string | null;
+  from_user_id?: string | null;
+  from_user_name?: string | null;
+  from_location?: string | null;
+  to_user_id?: string | null;
+  to_user_name?: string | null;
+  to_entity?: string | null;
+  to_location?: string | null;
+  assignment_scope?: 'user' | 'entity' | null;
+  ticket_id?: string | null;
+  ticket_category?: string | null;
+  performed_by_id: string;
+  performed_by_name: string;
+  created_at: string;
+}
+
+export interface DbAssetTimelineImage {
+  id: string;
+  node_id: string;
+  asset_id: string;
+  file_name: string;
+  file_path: string;
+  mime_type: string;
+  file_size: number;
+  uploaded_by_id: string;
+  uploaded_by_name: string;
+  uploaded_at: string;
+}
+
+export interface AssetTimelineImageResponse extends DbAssetTimelineImage {
+  file_url?: string;
+}
+
+export interface AssetTimelineNodeResponse extends DbAssetTimelineNode {
+  images: AssetTimelineImageResponse[];
+}
+
+export interface AssetTimelineResponse {
+  asset: DbInventory;
+  nodes: AssetTimelineNodeResponse[];
+  linkedTickets: TicketResponse[];
+}
+
+export interface CreateAssetTimelineNodeRequestBody {
+  asset_id: string;
+  node_type: AssetTimelineNodeType;
+  title: string;
+  notes?: string | null;
+  from_user_id?: string | null;
+  from_user_name?: string | null;
+  from_location?: string | null;
+  to_user_id?: string | null;
+  to_user_name?: string | null;
+  to_entity?: string | null;
+  to_location?: string | null;
+  assignment_scope?: 'user' | 'entity' | null;
+  ticket_id?: string | null;
+  ticket_category?: string | null;
+  performed_by_id: string;
+  performed_by_name: string;
+  created_at?: string;
+}
+
+export interface TicketTaggedUser {
+  id: number;
+  ticketId: string;
+  userId: string;
+  userName: string;
+  userUsername?: string | null;
+}
+
+export interface TicketTaggedUserRequestBody {
+  ticket_id: string;
+  user_id: string;
+  user_name: string;
+  user_username?: string | null;
+}
+
+export type TicketClosureStatus = 'resolved' | 'rejected' | 'no_action_needed';
 
 export interface AssignInventoryRequestBody {
   userId: string;
@@ -753,8 +849,11 @@ export interface TicketResponse {
   assigneeId: string | null;
   assigneeName: string | null;
   quotation: number | null;
+  asset_id: string | null;
+  closure_reason: string | null;
   comments: DbComment[];
   activityLogs: DbActivityLog[];
+  taggedUsers?: TicketTaggedUser[];
 }
 
 export type TicketsResponse = TicketResponse[];
@@ -775,6 +874,9 @@ export interface CreateTicketResponse {
   assigneeName: string | null;
   comments: DbComment[];
   activityLogs: DbActivityLog[];
+  asset_id?: string | null;
+  closure_reason?: string | null;
+  taggedUsers?: TicketTaggedUser[];
 }
 
 export interface UpdateTicketStatusResponse {
