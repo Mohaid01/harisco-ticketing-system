@@ -1,5 +1,6 @@
 import { AtSign, X } from 'lucide-react';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import type { AppUser, TaggedUserRef } from '../types';
 
@@ -19,6 +20,9 @@ interface UserMentionTextareaProps {
 
 /**
  * Textarea with inline `@` user mention autocomplete and a quick tag-user picker.
+ * The quick-picker dropdown renders via portal outside the modal so it never clips
+ * or forces the modal to scroll. The inline @-mention dropdown stays relative to
+ * the textarea but uses a high z-index.
  */
 export const UserMentionTextarea: React.FC<UserMentionTextareaProps> = ({
   id,
@@ -37,6 +41,22 @@ export const UserMentionTextarea: React.FC<UserMentionTextareaProps> = ({
   const [highlightIndex, setHighlightIndex] = useState<number>(0);
   const [pickerOpen, setPickerOpen] = useState<boolean>(false);
   const [pickerSearch, setPickerSearch] = useState<string>('');
+  const [pickerPosition, setPickerPosition] = useState<{ x: number; y: number } | null>(null);
+
+  // Close picker when clicking outside the portal dropdown (any click not on the toggle button)
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      const btn = document.querySelector('#btn-tag-user-picker');
+      if (btn && !btn.contains(target)) {
+        setPickerOpen(false);
+        setPickerPosition(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [pickerOpen]);
 
   const filteredMentionUsers = useMemo(() => {
     const q = (mentionQuery ?? '').toLowerCase().trim();
@@ -98,7 +118,6 @@ export const UserMentionTextarea: React.FC<UserMentionTextareaProps> = ({
     addTaggedUser(user);
     setMentionQuery(null);
     setMentionStartIndex(-1);
-    setHighlightIndex(0);
   };
 
   const handlePickerSelect = (user: AppUser) => {
@@ -110,10 +129,11 @@ export const UserMentionTextarea: React.FC<UserMentionTextareaProps> = ({
     }
     setPickerSearch('');
     setPickerOpen(false);
+    setPickerPosition(null);
   };
 
   const handleRemoveTag = (userId: string) => {
-    onTaggedUsersChange(taggedUsers.filter((t) => t.userId !== userId));
+    onTaggedUsersChange(taggedUsers.filter((t) => t.userId === userId));
   };
 
   const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -121,7 +141,6 @@ export const UserMentionTextarea: React.FC<UserMentionTextareaProps> = ({
     const cursorPos = e.target.selectionStart ?? nextVal.length;
     onChange(nextVal);
 
-    // Detect active @mention token immediately before cursor
     const textBeforeCursor = nextVal.slice(0, cursorPos);
     const match = textBeforeCursor.match(/(^|\s)@([^\s@]*)$/);
     if (match) {
@@ -207,56 +226,74 @@ export const UserMentionTextarea: React.FC<UserMentionTextareaProps> = ({
         {availableUsers.length > 0 && (
           <div style={{ position: 'relative' }}>
             <button
+              id="btn-tag-user-picker"
               type="button"
               className="btn btn-secondary"
               style={{ padding: '0.24rem 0.55rem', fontSize: '0.75rem' }}
-              onClick={() => setPickerOpen((prev) => !prev)}
+              onClick={(e) => {
+                const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                setPickerPosition({ x: rect.left, y: rect.bottom + 4 });
+                setPickerOpen((prev) => !prev);
+              }}
             >
               <AtSign size={12} />
               Tag User (On Behalf Of)
             </button>
 
-            {pickerOpen && (
-              <div className="ticket-mention-dropdown" style={{ minWidth: '17rem', padding: '0.35rem' }}>
-                <input
-                  type="text"
-                  className="form-input"
-                  style={{ height: '32px', fontSize: '0.8rem', marginBottom: '0.3rem' }}
-                  placeholder="Search user name or code..."
-                  value={pickerSearch}
-                  onChange={(e) => setPickerSearch(e.target.value)}
-                  autoFocus
-                />
-                <div style={{ maxHeight: '9rem', overflowY: 'auto' }}>
-                  {filteredPickerUsers.length === 0 ? (
-                    <div style={{ padding: '0.45rem', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                      No matching users available.
-                    </div>
-                  ) : (
-                    filteredPickerUsers.slice(0, 12).map((u) => (
-                      <div
-                        key={u.id}
-                        className="ticket-mention-option"
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          handlePickerSelect(u);
-                        }}
-                      >
-                        <span>
-                          {u.name}{' '}
-                          <span style={{ color: 'var(--text-secondary)', fontSize: '0.74rem' }}>
-                            ({formatEmployeeCode(u.username || u.id)})
-                          </span>
-                        </span>
-                        {u.department && (
-                          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{u.department}</span>
-                        )}
+            {pickerOpen && pickerPosition && createPortal(
+                <div
+                  className="ticket-mention-dropdown"
+                  style={{
+                    position: 'fixed',
+                    zIndex: 1200,
+                    left: pickerPosition.x,
+                    top: pickerPosition.y,
+                    maxWidth: '260px',
+                    padding: '0.35rem',
+                  }}
+                >
+                  <input
+                    type="text"
+                    className="form-input"
+                    style={{ height: '32px', fontSize: '0.8rem', marginBottom: '0.3rem' }}
+                    placeholder="Search user name or code..."
+                    value={pickerSearch}
+                    onChange={(e) => setPickerSearch(e.target.value)}
+                    autoFocus
+                  />
+                  <div style={{ maxHeight: '9rem', overflowY: 'auto' }}>
+                    {filteredPickerUsers.length === 0 ? (
+                      <div style={{ padding: '0.45rem', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                        No matching users available.
                       </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            )}
+                    ) : (
+                      filteredPickerUsers.slice(0, 12).map((u) => (
+                        <div
+                          key={u.id}
+                          className="ticket-mention-option"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            handlePickerSelect(u);
+                            setPickerOpen(false);
+                            setPickerPosition(null);
+                          }}
+                        >
+                          <span>
+                            {u.name}{' '}
+                            <span style={{ color: 'var(--text-secondary)', fontSize: '0.74rem' }}>
+                              ({formatEmployeeCode(u.username || u.id)})
+                            </span>
+                          </span>
+                          {u.department && (
+                            <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{u.department}</span>
+                          )}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>,
+                document.body
+              )}
           </div>
         )}
 

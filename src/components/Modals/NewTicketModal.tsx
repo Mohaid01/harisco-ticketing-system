@@ -40,15 +40,17 @@ export const NewTicketModal: React.FC<NewTicketModalProps> = ({
 
   const taggableUsers = useMemo(() => {
     const isIT = currentUser.role === 'it';
+    const isManager = currentUser.role === 'manager';
     const isDeptHead = !!currentUser.isDepartmentHead && !!currentUser.department;
 
-    // Only IT or department heads can raise tickets on behalf of others
-    if (!isIT && !isDeptHead) {
+    // IT, managers, or department heads can raise tickets on behalf of others
+    if (!isIT && !isManager && !isDeptHead) {
       return [];
     }
 
     const active = users.filter((u) => u.is_active !== 0 && u.id !== currentUser.id);
-    if (isDeptHead && !isIT) {
+    // Department heads (who are not IT/Manager) can only tag employees in their own department
+    if (isDeptHead && !isIT && !isManager) {
       return active.filter((u) => u.department === currentUser.department);
     }
     return active;

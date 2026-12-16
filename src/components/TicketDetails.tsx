@@ -104,13 +104,14 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
   const taggableUsers = useMemo(() => {
     const active = users.filter((u) => u.is_active !== 0 && u.id !== currentUser.id);
     const isIT = currentUser.role === 'it';
+    const isManager = currentUser.role === 'manager';
     const isDeptHead = !!currentUser.isDepartmentHead && !!currentUser.department;
 
-    if (!isIT && !isDeptHead) {
+    if (!isIT && !isManager && !isDeptHead) {
       return [];
     }
 
-    if (isDeptHead && !isIT) {
+    if (isDeptHead && !isIT && !isManager) {
       return active.filter((u) => u.department === currentUser.department);
     }
     return active;

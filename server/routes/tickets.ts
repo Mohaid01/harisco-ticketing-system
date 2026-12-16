@@ -223,17 +223,18 @@ router.post(
 
       // Persist tagged users
       if (taggedUserIds && taggedUserIds.length > 0) {
-        // Permission check: only IT or department heads can raise tickets on behalf of others
+        // Permission check: IT, managers, or department heads can raise tickets on behalf of others
         const isIT = req.user?.role === 'it';
+        const isManager = req.user?.role === 'manager';
         const isDeptHead = !!req.user?.isDepartmentHead && !!req.user?.department;
 
-        if (!isIT && !isDeptHead) {
-          return res.status(403).json({ error: 'Only IT or department heads can raise tickets on behalf of others.' });
+        if (!isIT && !isManager && !isDeptHead) {
+          return res.status(403).json({ error: 'Only IT, managers, or department heads can raise tickets on behalf of others.' });
         }
 
         for (const uid of taggedUserIds) {
-          // Department heads can only tag employees in their own department
-          if (isDeptHead && !isIT) {
+          // Department heads (who are not IT/Manager) can only tag employees in their own department
+          if (isDeptHead && !isIT && !isManager) {
             const taggedUserDept = await resolveUserDepartment(db, uid);
             if (!taggedUserDept || taggedUserDept !== req.user?.department) {
               return res
