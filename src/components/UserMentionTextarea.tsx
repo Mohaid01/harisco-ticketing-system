@@ -240,7 +240,9 @@ export const UserMentionTextarea: React.FC<UserMentionTextareaProps> = ({
               Tag User (On Behalf Of)
             </button>
 
-            {pickerOpen && pickerPosition && createPortal(
+            {pickerOpen &&
+              pickerPosition &&
+              createPortal(
                 <div
                   className="ticket-mention-dropdown"
                   style={{

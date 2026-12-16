@@ -230,13 +230,13 @@ export const AssignInventoryModal: React.FC<AssignInventoryModalProps> = ({
                   id="assign-inventory-entity-select"
                   className="form-input inv-select-primary-bg"
                   value={entity ?? ''}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setEntity(val ? (val as InventoryEntity) : null);
-                      setAssignedUserId(null);
-                      setAssigneeInput('');
-                      setWarningMsg(null);
-                    }}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setEntity(val ? (val as InventoryEntity) : null);
+                    setAssignedUserId(null);
+                    setAssigneeInput('');
+                    setWarningMsg(null);
+                  }}
                   required={isInfrastructure}
                 >
                   <option value="">-- Select Entity --</option>

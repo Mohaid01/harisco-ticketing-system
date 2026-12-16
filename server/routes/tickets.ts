@@ -37,10 +37,7 @@ async function resolveUserDepartment(db: ReturnType<typeof getDb>, userId: strin
   const tables = ['factory_users', 'external_users', 'field_users', 'non_hq_users'];
   for (const table of tables) {
     try {
-      const row = await db.get<{ department: string | null }>(
-        `SELECT department FROM ${table} WHERE id = ?`,
-        [userId]
-      );
+      const row = await db.get<{ department: string | null }>(`SELECT department FROM ${table} WHERE id = ?`, [userId]);
       if (row) return row.department ?? null;
     } catch {
       // Table may not have the column / may not exist yet; try next
@@ -229,7 +226,9 @@ router.post(
         const isDeptHead = !!req.user?.isDepartmentHead && !!req.user?.department;
 
         if (!isIT && !isManager && !isDeptHead) {
-          return res.status(403).json({ error: 'Only IT, managers, or department heads can raise tickets on behalf of others.' });
+          return res
+            .status(403)
+            .json({ error: 'Only IT, managers, or department heads can raise tickets on behalf of others.' });
         }
 
         for (const uid of taggedUserIds) {

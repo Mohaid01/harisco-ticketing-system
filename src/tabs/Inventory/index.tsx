@@ -557,32 +557,36 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                           </>
                         ) : (
                           <>
-                            {(item.status === 'Stocked' || !item.assigned_user_id) && isIT && item.status !== 'Disposed' && (
-                              <button
-                                className="btn btn-secondary"
-                                style={{ width: '2.2rem', height: '1.875rem', padding: 0, marginRight: '4px' }}
-                                aria-label="Edit asset"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleEditOpen(item);
-                                }}
-                              >
-                                <Edit size={14} />
-                              </button>
-                            )}
-                            {(item.status === 'Stocked' || !item.assigned_user_id) && isIT && item.status !== 'Disposed' && (
-                              <button
-                                className="btn btn-secondary"
-                                style={{ width: '2.2rem', height: '1.875rem', padding: 0 }}
-                                aria-label="Assign asset"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onAssignOpen(item.id);
-                                }}
-                              >
-                                <UserPlus size={14} />
-                              </button>
-                            )}
+                            {(item.status === 'Stocked' || !item.assigned_user_id) &&
+                              isIT &&
+                              item.status !== 'Disposed' && (
+                                <button
+                                  className="btn btn-secondary"
+                                  style={{ width: '2.2rem', height: '1.875rem', padding: 0, marginRight: '4px' }}
+                                  aria-label="Edit asset"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleEditOpen(item);
+                                  }}
+                                >
+                                  <Edit size={14} />
+                                </button>
+                              )}
+                            {(item.status === 'Stocked' || !item.assigned_user_id) &&
+                              isIT &&
+                              item.status !== 'Disposed' && (
+                                <button
+                                  className="btn btn-secondary"
+                                  style={{ width: '2.2rem', height: '1.875rem', padding: 0 }}
+                                  aria-label="Assign asset"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onAssignOpen(item.id);
+                                  }}
+                                >
+                                  <UserPlus size={14} />
+                                </button>
+                              )}
                             {item.status === 'Assigned' && isIT && (
                               <>
                                 {onRotateOpen && (

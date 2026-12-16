@@ -52,13 +52,7 @@ export interface CreateExternalUserResponse {
 export type TicketType = 'hardware' | 'software' | 'maintenance' | 'upgrade' | 'installation' | 'email' | 'others';
 
 export type TicketStatus =
-  | 'open'
-  | 'awaiting_it_approval'
-  | 'awaiting_handover'
-  | 'resolved'
-  | 'rejected'
-  | 'no_action_needed'
-  | 'closed';
+  'open' | 'awaiting_it_approval' | 'awaiting_handover' | 'resolved' | 'rejected' | 'no_action_needed' | 'closed';
 
 export interface TaggedUserRef {
   userId: string;

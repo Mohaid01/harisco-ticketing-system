@@ -41,7 +41,7 @@ const router = Router();
 const TIMELINE_UPLOAD_DIR = path.resolve(process.cwd(), 'uploads', 'asset-timeline');
 // eslint-disable-next-line security/detect-non-literal-fs-filename
 if (!fs.existsSync(TIMELINE_UPLOAD_DIR)) {
-// eslint-disable-next-line security/detect-non-literal-fs-filename
+  // eslint-disable-next-line security/detect-non-literal-fs-filename
   fs.mkdirSync(TIMELINE_UPLOAD_DIR, { recursive: true });
 }
 
@@ -952,8 +952,8 @@ router.get('/timeline-images/:imageId', authenticateToken, async (req: AuthReque
     }
 
     const filePath = path.resolve(process.cwd(), image.file_path);
-      // eslint-disable-next-line security/detect-non-literal-fs-filename
-      if (!fs.existsSync(filePath)) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename
+    if (!fs.existsSync(filePath)) {
       return res.status(404).json({ error: 'Image file not found on server.' });
     }
 
