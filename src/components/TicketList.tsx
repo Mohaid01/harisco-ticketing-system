@@ -7,7 +7,6 @@ import {
   Plus,
   Search,
   Settings,
-  ShieldCheck,
   UserCheck,
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
@@ -107,7 +106,6 @@ export const TicketList: React.FC<TicketListProps> = ({
 
   // Calculate statistics from the ROLE-filtered tickets (or all tickets? Let's use role-filtered for Employee, all for IT/Manager to make it feel specific)
   const awaitingIt = tickets.filter((t) => t.status === 'awaiting_it_approval').length;
-  const awaitingManager = tickets.filter((t) => t.status === 'awaiting_manager_approval').length;
   const open = tickets.filter((t) => t.status === 'open').length;
   const awaitingHandover = tickets.filter((t) => t.status === 'awaiting_handover').length;
   const resolvedCount = tickets.filter((t) => t.status === 'resolved' || t.status === 'closed').length;
@@ -131,8 +129,6 @@ export const TicketList: React.FC<TicketListProps> = ({
         );
       case 'awaiting_it_approval':
         return <span className="badge badge-it-app">In Progress</span>;
-      case 'awaiting_manager_approval':
-        return <span className="badge badge-m-app">Mgr Apprv</span>;
       case 'awaiting_handover':
         return <span className="badge badge-handover">Handover Ready</span>;
       case 'resolved':
@@ -200,22 +196,6 @@ export const TicketList: React.FC<TicketListProps> = ({
           </div>
           <span className="stat-value">{awaitingIt}</span>
           <span className="stat-desc">Pending initial IT review</span>
-        </div>
-
-        <div
-          className="stat-card m-app"
-          onClick={() => {
-            setStatusFilter('awaiting_manager_approval');
-          }}
-        >
-          <div className="stat-header">
-            <span className="stat-label">Awaiting Manager</span>
-            <div className="stat-icon">
-              <ShieldCheck size={16} />
-            </div>
-          </div>
-          <span className="stat-value">{awaitingManager}</span>
-          <span className="stat-desc">Pending manager signoff</span>
         </div>
 
         <div

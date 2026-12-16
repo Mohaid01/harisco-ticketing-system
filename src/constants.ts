@@ -128,7 +128,6 @@ export const ADMIN_TICKET_STATUS_OPTIONS = [
 export const STATUS_LABELS: Record<TicketStatus, string> = {
   open: 'Open / Unassigned',
   awaiting_it_approval: 'In Progress',
-  awaiting_manager_approval: 'Awaiting Manager Approval',
   awaiting_handover: 'Awaiting Handover',
   resolved: 'Resolved',
   rejected: 'Rejected',
@@ -148,12 +147,6 @@ export const STATUS_OPTIONS = [
     label: 'In Progress',
     color: '#f59e0b',
     bg: 'rgba(245, 158, 11, 0.12)',
-  },
-  {
-    value: 'awaiting_manager_approval' as TicketStatus,
-    label: 'Awaiting Manager Approval',
-    color: '#a855f7',
-    bg: 'rgba(168, 85, 247, 0.12)',
   },
   {
     value: 'awaiting_handover' as TicketStatus,

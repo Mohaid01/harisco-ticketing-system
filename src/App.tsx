@@ -1109,12 +1109,6 @@ function App() {
   ) => {
     if (!token || !currentUser) return;
 
-    const confirmMessage = ['Update ticket ', ticketId, ' status to ', STATUS_LABELS[status], '?'].join('');
-
-    if (!window.confirm(confirmMessage)) {
-      return;
-    }
-
     const isClosureModalConfirmed = status === 'resolved' || status === 'rejected' || status === 'no_action_needed';
     if (!isClosureModalConfirmed) {
       const confirmMessage = ['Update ticket ', ticketId, ' status to ', STATUS_LABELS[status], '?'].join('');

@@ -1,6 +1,5 @@
 import {
   ArrowLeft,
-  Award,
   Ban,
   Calendar,
   CheckCircle2,
@@ -158,8 +157,6 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
         );
       case 'awaiting_it_approval':
         return <span className="badge badge-it-app">In Progress</span>;
-      case 'awaiting_manager_approval':
-        return <span className="badge badge-m-app">Awaiting Manager</span>;
       case 'awaiting_handover':
         return <span className="badge badge-handover">Handover Ready</span>;
       case 'resolved':
@@ -190,8 +187,6 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
   // RBAC Action checks
   const isAssignedEngineer = currentUser.role === 'it' && ticket.assigneeId === currentUser.id;
   const canItApprove = isAssignedEngineer && ticket.status === 'awaiting_it_approval';
-
-  const canManagerApprove = currentUser.role === 'manager' && ticket.status === 'awaiting_manager_approval';
 
   const canItClose = isAssignedEngineer && ticket.status === 'awaiting_it_approval';
 
@@ -249,13 +244,13 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
 
   const handleItEscalateWithQuotation = () => {
     if (!quotationAmount) {
-      alert('Please provide a quotation amount before escalating.');
+      alert('Please provide a quotation amount before attaching.');
       return;
     }
     onUpdateStatus(
       ticket.id,
-      'awaiting_manager_approval',
-      `Approved by IT - Escalated to Manager with Quotation: Rs ${quotationAmount}`,
+      ticket.status,
+      `Quotation attached: Rs ${quotationAmount}`,
       Number(quotationAmount),
       ticket.assetId
         ? {
@@ -265,10 +260,6 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
           }
         : undefined
     );
-  };
-
-  const handleManagerApprove = () => {
-    onUpdateStatus(ticket.id, 'awaiting_it_approval', 'Approved by Manager - Awaiting IT Closure');
   };
 
   const handleSaveEdit = () => {
@@ -859,24 +850,7 @@ export const TicketDetails: React.FC<TicketDetailsProps> = ({
                 </>
               )}
 
-              {canManagerApprove && (
-                <button
-                  id="btn-manager-approve"
-                  className="btn btn-success"
-                  style={{
-                    width: '100%',
-                    backgroundColor: 'var(--status-manager-approval)',
-                    color: 'white',
-                    border: 'none',
-                  }}
-                  onClick={handleManagerApprove}
-                >
-                  <Award size={16} />
-                  Manager Approve Ticket
-                </button>
-              )}
-
-              {!canItApprove && !canManagerApprove && !canItClose && (
+              {!canItApprove && !canItClose && (
                 <div
                   style={{
                     padding: '0.6375rem',

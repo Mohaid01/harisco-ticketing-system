@@ -32,7 +32,7 @@ export const INITIAL_TICKETS: Ticket[] = [
     description:
       'We need to refresh the client tokens for the incoming logistics API endpoint. The current tokens will expire in 2 days.',
     type: 'software',
-    status: 'awaiting_manager_approval',
+    status: 'open',
     justification: 'Prevent API service disruptions with our logistics channels on Friday.',
     createdAt: '2026-06-03T10:15:00Z',
     updatedAt: '2026-06-04T09:00:00Z',
