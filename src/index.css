@@ -41,6 +41,14 @@
   --status-closed-bg: rgba(16, 185, 129, 0.12);
   --status-closed-border: rgba(16, 185, 129, 0.35);
 
+  --status-rejected: #ef4444; /* Red */
+  --status-rejected-bg: rgba(239, 68, 68, 0.12);
+  --status-rejected-border: rgba(239, 68, 68, 0.35);
+
+  --status-no-action: #eab308; /* Yellow */
+  --status-no-action-bg: rgba(234, 179, 8, 0.12);
+  --status-no-action-border: rgba(234, 179, 8, 0.35);
+
   /* User Roles Badges */
   --role-it: #f43f5e;
   --role-it-bg: rgba(244, 63, 94, 0.1);
@@ -453,6 +461,68 @@ h1.page-title {
   border: 0.0531rem solid var(--status-closed-border);
 }
 
+.badge-rejected {
+  background-color: var(--status-rejected-bg);
+  color: var(--status-rejected);
+  border: 0.0531rem solid var(--status-rejected-border);
+}
+
+.badge-no-action {
+  background-color: var(--status-no-action-bg);
+  color: var(--status-no-action);
+  border: 0.0531rem solid var(--status-no-action-border);
+}
+
+.ticket-mention-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.05rem 0.42rem;
+  margin: 0 0.08rem;
+  border-radius: var(--radius-full);
+  background-color: rgba(14, 82, 155, 0.22);
+  border: 0.0531rem solid rgba(59, 130, 246, 0.4);
+  color: #93c5fd;
+  font-size: 0.84em;
+  font-weight: 600;
+  vertical-align: baseline;
+}
+
+.ticket-mention-dropdown {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  margin-top: 0.25rem;
+  background-color: var(--bg-secondary);
+  border: 0.0531rem solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  max-height: 11.5rem;
+  overflow-y: auto;
+  z-index: 60;
+}
+
+.ticket-mention-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.48rem 0.75rem;
+  font-size: 0.84rem;
+  color: var(--text-primary);
+  cursor: pointer;
+  border-bottom: 0.0531rem solid var(--border-color);
+}
+
+.ticket-mention-option:last-child {
+  border-bottom: none;
+}
+
+.ticket-mention-option:hover,
+.ticket-mention-option.active {
+  background-color: rgba(14, 82, 155, 0.2);
+}
+
 .badge-type {
   background-color: var(--bg-tertiary);
   color: var(--text-secondary);
@@ -646,6 +716,17 @@ h1.page-title {
 .btn-success:hover {
   background-color: #10b981;
   color: white;
+}
+
+.btn-warning {
+  background-color: rgba(234, 179, 8, 0.15);
+  color: #eab308;
+  border: 0.0531rem solid rgba(234, 179, 8, 0.35);
+}
+
+.btn-warning:hover {
+  background-color: #eab308;
+  color: #080d1a;
 }
 
 .btn-group {
