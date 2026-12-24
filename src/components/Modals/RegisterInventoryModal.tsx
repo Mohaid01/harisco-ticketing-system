@@ -272,7 +272,7 @@ export const RegisterInventoryModal: React.FC<RegisterInventoryModalProps> = ({
                   id="inventory-attachment-input"
                   type="file"
                   className="form-input"
-                  accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
+                  accept="image/*,.pdf,.png,.jpg,.jpeg"
                   multiple
                   onChange={(e) => setPhotos(Array.from(e.target.files || []))}
                 />
